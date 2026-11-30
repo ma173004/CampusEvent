@@ -17,12 +17,38 @@
 | **v1.3** | 署名與全站浮水印、手機月曆活動名稱走馬燈、GitHub 教學文件 | — | `9a94879` |
 | **v1.4** | 修正彈窗灰屏（z-index）、報名成功改全寬橫幅、時間以後端為準 | 76 / 76 | `d4bcc4c` `2df4174` |
 | **v1.5** | 活動列表多維篩選與雙向排序、點名頁活動篩選與狀態標識 | 91 / 91 | `3bc73f3` `8042c94` |
+| **v1.6** | 密碼改「加鹽 SHA-256 雜湊」、登入自動升級、學校 SQL 適配方案 | 94 / 94 | 本輪提交 |
 
 > 另有 12 個「GitHub 網頁介面」提交（`709c3ad`…`1409dca`），是在瀏覽器上直接改的：新增 `index.html` 自動跳轉、更新 GAS 網址、FullCalendar 中文化、移除登入頁測試帳號提示。
 
 ---
 
-## v1.5（最新）— 活動篩選
+## v1.6（最新）— 密碼安全
+
+**功能**
+- `Users` 表新增 `PasswordHash`（64 字 hex）與 `Salt`（32 字 hex），`Password` 欄保留但清空
+- 密碼公式：`SHA-256( Salt + ":" + password )`（不可逆、每使用者獨立鹽）
+- 登入改用雜湊比對；舊明文資料登入成功後**自動升級**，使用者無感
+- `migratePasswords()` 一次性遷移腳本（可重複執行）
+- 任何 API 都不再回傳 `Password` / `PasswordHash` / `Salt`；管理員只能重設、不能查看
+- mock server 同步（Node `crypto`）＋新增 `?action=__dbcheck` 測試輔助
+
+**檔案**
+- `2-backend/07_Utils.gs`（函式 `generateSalt_` / `hashPassword_` / `constantTimeEquals_` / `verifyPassword_` / `migratePasswords`、表頭、種子）
+- `2-backend/02_Auth.gs`（`login_` 改雜湊比對與自動升級）
+- `4-local-demo/server.js`（同邏輯 + `__dbcheck`）
+- `3-docs/01_数据库结构说明.md`、`3-docs/05_API契约与数据字典.md`（第十一節）、`3-docs/07_测试报告与验收.md`（§2.7）
+- 新增 `3-docs/12_学校SQL适配方案.md`
+
+**部署**
+- 需要重新部署 GAS：先執行 `migratePasswords()`（或 `setupDatabase()` 補表頭），再部署新版本
+- `?action=health` 應回 `"1.6"`
+
+**測試**：94 / 94 全部通過（新增 3 項：錯誤密碼不可登入、正確密碼登入且回應無密碼欄位、資料庫查不到明文）
+
+---
+
+## v1.5 — 活動篩選
 
 **功能**
 - 活動列表：類別、地點、活動日期（起／迄）四種篩選＋「清除篩選」

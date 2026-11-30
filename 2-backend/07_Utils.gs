@@ -26,7 +26,7 @@ var CONFIG = {
   //  B. 独立脚本 → 把试算表 ID 填进来（URL 中 /d/ 与 /edit 之间那一串）。
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Hong_Kong',
-  VERSION: '1.4',
+  VERSION: '1.6',
   SHEET_USERS: 'Users',
   SHEET_EVENTS: 'Events',
   SHEET_REGISTRATIONS: 'Registrations',
@@ -35,7 +35,9 @@ var CONFIG = {
 
 /** 4 张 Sheet 的列顺序（契约第 1 节，行 1 为表头，顺序不可改） */
 var SHEET_HEADERS = {
-  Users: ['UserID', 'Name', 'Role', 'Password', 'Email', 'Class', 'Club', 'Grade', 'IsOfficer'],
+  // v1.6：新增 PasswordHash / Salt（放最後，舊表可由表頭自動修復補上；Password 欄保留供遷移）
+  Users: ['UserID', 'Name', 'Role', 'Password', 'Email', 'Class', 'Club', 'Grade', 'IsOfficer',
+    'PasswordHash', 'Salt'],
   Events: ['EventID', 'Name', 'Category', 'Location', 'RegStart', 'RegEnd', 'EventStart',
     'EventEnd', 'EligibleClasses', 'EligibleClubs', 'EligibleGrades', 'RequireOfficer',
     'MaxQuota', 'HostID', 'Description', 'Status', 'CreatedAt', 'IsMandatory'],
@@ -240,6 +242,104 @@ function cellBool_(v) {
   return v === true || String(v === null || v === undefined ? '' : v).toUpperCase() === 'TRUE';
 }
 
+/* ============================== 四之二、密碼雜湊（v1.6） ============================== */
+
+/**
+ * 產生隨機 Salt（16 bytes → 32 字 hex）。
+ * 注意：GAS 沒有 crypto.randomBytes，這裡用 Math.random 的多重混合 + 時間戳，
+ * 對「演示／校內系統」足夠；正式環境應由學校 SQL 的 NEWID()/RAND() 或 Node crypto 產生。
+ */
+function generateSalt_() {
+  var parts = [];
+  for (var i = 0; i < 4; i++) {
+    parts.push(Math.floor(Math.random() * 0xffffffff).toString(16));
+  }
+  parts.push(new Date().getTime().toString(16));
+  var hex = parts.join('');
+  while (hex.length < 32) hex += '0';
+  return hex.substring(0, 32);
+}
+
+/** byte[] → 小寫 hex（GAS computeDigest 回傳 -128~127 的有號 byte） */
+function bytesToHex_(bytes) {
+  var out = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = (bytes[i] + 256) % 256;
+    var h = b.toString(16);
+    out += h.length === 1 ? '0' + h : h;
+  }
+  return out;
+}
+
+/**
+ * 密碼雜湊：SHA-256( salt + ':' + password ) → hex（64 字）。
+ * 這是「加鹽雜湊」而非可逆加密：資料庫外洩也無法還原原始密碼。
+ */
+function hashPassword_(password, salt) {
+  var input = String(salt === null || salt === undefined ? '' : salt) + ':' +
+    String(password === null || password === undefined ? '' : password);
+  var digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8);
+  return bytesToHex_(digest);
+}
+
+/** 定時比較（避免以回應時間推測密碼；JS 無法做到真正定時，但可避免提前 return） */
+function constantTimeEquals_(a, b) {
+  a = String(a === null || a === undefined ? '' : a);
+  b = String(b === null || b === undefined ? '' : b);
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * 驗證密碼。優先比對 PasswordHash；若該列尚未遷移（只有舊明文 Password），
+ * 則退回明文比對（讓既有使用者不會突然登不進去），登入成功後由 login_ 自動升級為雜湊。
+ * @param {Object} user readUsers_() 的物件
+ * @param {string} password 使用者輸入
+ * @return {boolean}
+ */
+function verifyPassword_(user, password) {
+  if (!user) return false;
+  if (user.passwordHash && user.salt) {
+    return constantTimeEquals_(hashPassword_(password, user.salt), user.passwordHash);
+  }
+  if (user.password) {
+    return constantTimeEquals_(password, user.password);
+  }
+  return false;
+}
+
+/**
+ * 一次性遷移：把所有「明文 Password」轉成 PasswordHash + Salt，並清空 Password 欄。
+ * 用法：GAS 編輯器選擇 migratePasswords → 執行（可重複執行，已遷移者會跳過）。
+ * @return {string} 執行結果摘要
+ */
+function migratePasswords() {
+  var users = readUsers_();
+  var migrated = 0;
+  var skipped = 0;
+  for (var i = 0; i < users.length; i++) {
+    var u = users[i];
+    if (!u.password) { skipped++; continue; }
+    var salt = generateSalt_();
+    var rowObj = userRow_({
+      userID: u.userID, name: u.name, role: u.role, email: u.email,
+      class: u.class, club: u.club, grade: u.grade, isOfficer: u.isOfficer,
+      password: '', passwordHash: hashPassword_(u.password, salt), salt: salt
+    });
+    rowObj._row = u._row;
+    updateSheetObject_('Users', rowObj);
+    migrated++;
+  }
+  var msg = 'migratePasswords 完成：已遷移 ' + migrated + ' 筆，跳過 ' + skipped + ' 筆（無明文密碼）';
+  Logger.log(msg);
+  return msg;
+}
+
 /** 任意单元格转数字（失败返回 def） */
 function cellNumber_(v, def) {
   if (v === undefined || v === null || v === '') return def;
@@ -386,7 +486,10 @@ function readUsers_() {
       userID: cellText_(o.UserID),
       name: cellText_(o.Name),
       role: cellText_(o.Role),
+      // v1.6：密碼改存雜湊；Password 欄僅保留給舊資料遷移（正常應為空）
       password: cellText_(o.Password),
+      passwordHash: cellText_(o.PasswordHash),
+      salt: cellText_(o.Salt),
       email: cellText_(o.Email),
       class: cellText_(o.Class),
       club: cellText_(o.Club),
@@ -458,8 +561,10 @@ function readHolidays_() {
 /** 业务对象 -> Sheet 行对象（表头字段名） */
 function userRow_(u) {
   return {
-    UserID: u.userID, Name: u.name, Role: u.role, Password: u.password, Email: u.email,
-    Class: u.class, Club: u.club, Grade: u.grade, IsOfficer: u.isOfficer ? 'TRUE' : 'FALSE'
+    UserID: u.userID, Name: u.name, Role: u.role, Password: u.password || '',
+    Email: u.email, Class: u.class, Club: u.club, Grade: u.grade,
+    IsOfficer: u.isOfficer ? 'TRUE' : 'FALSE',
+    PasswordHash: u.passwordHash || '', Salt: u.salt || ''
   };
 }
 
@@ -589,18 +694,26 @@ function writeRows_(sheetName, rows) {
   sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
 }
 
-/** 契约 5.1 账号（列序：UserID, Name, Role, Password, Email, Class, Club, Grade, IsOfficer） */
+/** 契约 5.1 账号（v1.6：Password 留空，改寫 PasswordHash + Salt）
+ *  列序：UserID, Name, Role, Password, Email, Class, Club, Grade, IsOfficer, PasswordHash, Salt */
 function seedUsers_() {
   return [
-    ['U001', '陳主任', 'Admin', 'admin123', 'admin@school.edu.hk', '', '', '', 'FALSE'],
-    ['T001', '李老師', 'Teacher', 'teacher123', 't001@school.edu.hk', '', '美術學會,義工團', '', 'FALSE'],
-    ['T002', '黃老師', 'Teacher', 'teacher123', 't002@school.edu.hk', '', '體育學會', '', 'FALSE'],
-    ['S2201', '王小明', 'Student', 'student123', 's2201@school.edu.hk', '5A', '美術學會,義工團', 'S5', 'TRUE'],
-    ['S2202', '李小花', 'Student', 'student123', 's2202@school.edu.hk', '5B', '美術學會', 'S5', 'FALSE'],
-    ['S2203', '張大文', 'Student', 'student123', 's2203@school.edu.hk', '4A', '體育學會', 'S4', 'FALSE'],
-    ['S2204', '陳小美', 'Student', 'student123', 's2204@school.edu.hk', '6A', '義工團', 'S6', 'FALSE'],
-    ['S2205', '林小強', 'Student', 'student123', 's2205@school.edu.hk', '4B', '無', 'S4', 'FALSE']
+    seedUserRow_('U001', '陳主任', 'Admin', 'admin123', 'admin@school.edu.hk', '', '', '', false),
+    seedUserRow_('T001', '李老師', 'Teacher', 'teacher123', 't001@school.edu.hk', '', '美術學會,義工團', '', false),
+    seedUserRow_('T002', '黃老師', 'Teacher', 'teacher123', 't002@school.edu.hk', '', '體育學會', '', false),
+    seedUserRow_('S2201', '王小明', 'Student', 'student123', 's2201@school.edu.hk', '5A', '美術學會,義工團', 'S5', true),
+    seedUserRow_('S2202', '李小花', 'Student', 'student123', 's2202@school.edu.hk', '5B', '美術學會', 'S5', false),
+    seedUserRow_('S2203', '張大文', 'Student', 'student123', 's2203@school.edu.hk', '4A', '體育學會', 'S4', false),
+    seedUserRow_('S2204', '陳小美', 'Student', 'student123', 's2204@school.edu.hk', '6A', '義工團', 'S6', false),
+    seedUserRow_('S2205', '林小強', 'Student', 'student123', 's2205@school.edu.hk', '4B', '無', 'S4', false)
   ];
+}
+
+/** 組一列 Users 種子資料（含隨機 salt 與雜湊；明碼只用於計算，不寫入） */
+function seedUserRow_(userID, name, role, plainPassword, email, cls, club, grade, isOfficer) {
+  var salt = generateSalt_();
+  return [userID, name, role, '', email, cls, club, grade, isOfficer ? 'TRUE' : 'FALSE',
+    hashPassword_(plainPassword, salt), salt];
 }
 
 /** 契约 5.3 活动（CreatedAt 均 2026-10-01 09:00、Status=Active，Description 契约未给定故留空）

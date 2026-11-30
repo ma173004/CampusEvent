@@ -1,5 +1,5 @@
 {
-  "summary": "91/91",
+  "summary": "94/94",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -438,6 +438,21 @@
       "name": "v1.5: 點名頁初始狀態徽章顯示",
       "pass": true,
       "detail": "{\"badge\":\"未進行（未開始）\",\"buttons\":0,\"first\":\"【未進行】升旗禮（必須參加示範）（2026/10/19 08:00）\"}"
+    },
+    {
+      "name": "v1.6: 錯誤密碼不可登入",
+      "pass": true,
+      "detail": "帳號或密碼錯誤"
+    },
+    {
+      "name": "v1.6: 正確密碼可登入且回應不含密碼欄位",
+      "pass": true,
+      "detail": "userID,name,role,email,class,club,grade,isOfficer"
+    },
+    {
+      "name": "v1.6: 資料庫查不到明文密碼",
+      "pass": true,
+      "detail": "{\"users\":8,\"plaintextPasswords\":0,\"hashedUsers\":8,\"sample\":{\"userID\":\"U001\",\"password\":\"\",\"passwordHashLen\":64,\"saltLen\":32}}"
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

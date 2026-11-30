@@ -5,7 +5,9 @@
  * 契约对应：3.1 login / 3.11 getUsers / 3.12 updateUserRole
  *           以及 3.7/3.8/3.9 共用的角色校验（Teacher/Admin、Teacher 仅限自己主持的活动）。
  *
- * 说明：本项目按方案要求密码明文存储（见数据字典），不做哈希/加密。
+ * 说明：v1.6 起密碼以「加鹽 SHA-256 雜湊」儲存（見 07_Utils.gs 的四之二節），
+ *       任何 API 都不回傳 Password / PasswordHash / Salt。
+ *       舊資料若仍是明文 Password，登入成功後會自動升級為雜湊。
  * =============================================================================
  */
 
@@ -27,8 +29,23 @@ function login_(params) {
   var users = readUsers_();
   var user = getUser_(users, userID);
   // 账号不存在或密码不符统一返回同一提示，避免账号枚举
-  if (!user || user.password !== password) {
+  if (!user || !verifyPassword_(user, password)) {
     apiFail_('AUTH_FAILED', '帳號或密碼錯誤');
+  }
+
+  // v1.6：舊明文密碼登入成功 → 立即升級為雜湊（對使用者無感）
+  if (!user.passwordHash && user.password) {
+    var salt = generateSalt_();
+    var upgraded = userRow_({
+      userID: user.userID, name: user.name, role: user.role, email: user.email,
+      class: user.class, club: user.club, grade: user.grade, isOfficer: user.isOfficer,
+      password: '', passwordHash: hashPassword_(password, salt), salt: salt
+    });
+    upgraded._row = user._row;
+    updateSheetObject_('Users', upgraded);
+    user.passwordHash = upgraded.PasswordHash;
+    user.salt = upgraded.Salt;
+    user.password = '';
   }
 
   return okEnvelope_({

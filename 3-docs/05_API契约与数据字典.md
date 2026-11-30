@@ -593,3 +593,45 @@ ratio = 1
 | 已結束 `ended` | `now > eventEnd` | `.tag-status.is-ended`（灰） |
 
 > 「已開始但未結束」仍可點名；「未進行」維持 v1.1 的鎖定（`.lock-note`）。
+---
+
+## 十一、v1.6 变更（密码杂凑 / 不再存明文）
+
+> **需要重新部署**：`2-backend/07_Utils.gs`、`02_Auth.gs` 有改动，且 `Users` 表多了两列。
+> 升级步骤：①黏贴新 `.gs` → ②执行一次 `setupDatabase()`（自动补表头 `PasswordHash`/`Salt`）或直接执行 `migratePasswords()` → ③重新部署 Web App（新版本）→ ④`?action=health` 应回 `1.6`。
+
+### 11.1 数据结构
+
+`Users` 表新增两列（列序在最后，旧表由表头自动修复补上）：
+
+| 列 | 字段 | 内容 |
+| --- | --- | --- |
+| J | PasswordHash | `SHA-256(Salt + ":" + 密码)` 的 64 字小写 hex |
+| K | Salt | 32 字 hex 随机盐（每个用户独立） |
+
+`Password` 列保留但会清空（仅用于迁移旧资料）。任何 API 都**不会**回传 `Password` / `PasswordHash` / `Salt`。
+
+### 11.2 `login`
+
+- 验证方式：`constantTimeEquals_(hashPassword_(输入密码, user.salt), user.passwordHash)`。
+- 旧资料（只有明文 `Password`）仍可登录，且**登录成功后会立即自动升级**为杂凑（对使用者无感）。
+- 账号不存在或密码错误一律回 `AUTH_FAILED`（「帳號或密碼錯誤」），避免账号枚举。
+
+### 11.3 密码迁移（运维脚本，非 API）
+
+```javascript
+// 在 GAS 编辑器选择 migratePasswords → 执行
+migratePasswords();   // 回传「已遷移 N 筆，跳過 M 筆（無明文密碼）」
+```
+
+- 可重复执行：已迁移（`Password` 为空）的用户会被跳过。
+- 迁移后 `Password` 全部为空，`PasswordHash`/`Salt` 齐全。
+
+### 11.4 相容性
+
+| 项目 | 说明 |
+| --- | --- |
+| 旧前端 | 不需要改（登录 API 的请求/回应格式不变） |
+| 旧资料 | 不需停机：执行 `migratePasswords()` 即可，或让用户下次登录时自动升级 |
+| 测试辅助 | mock server 新增 `?action=__dbcheck`（仅本机，回传 `plaintextPasswords` / `hashedUsers` / 样本长度） |
+| 版本 | `health` 回 `"1.6"`；mock 启动横幅同 |

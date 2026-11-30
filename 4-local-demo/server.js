@@ -17,9 +17,10 @@
 var http = require('http');
 var fs = require('fs');
 var path = require('path');
+var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.4';
+var VERSION = '1.6';
 var TZ = 'Asia/Hong_Kong';
 var PORT = parseInt(process.env.PORT, 10) || 8787;
 var API_PREFIX = '/api';
@@ -39,6 +40,48 @@ function clockNow() {
 /* =============================================================================
  * 一、通用工具（对应 GAS 07_Utils.gs）
  * =========================================================================== */
+
+/* ------------------- v1.6：密码杂凑（对应 GAS 07_Utils.gs 四之二节） ------------------- */
+
+/** 随机 salt（16 bytes → 32 hex）。GAS 用 Math.random 混合，这里用 crypto 更标准。 */
+function generateSalt() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+/** SHA-256( salt + ':' + password ) → 64 字 hex（与 GAS hashPassword_ 完全一致） */
+function hashPassword(password, salt) {
+  var input = String(salt == null ? '' : salt) + ':' + String(password == null ? '' : password);
+  return crypto.createHash('sha256').update(input, 'utf8').digest('hex');
+}
+
+/** 定时比较，避免以响应时间推测密码 */
+function constantTimeEquals(a, b) {
+  a = String(a == null ? '' : a);
+  b = String(b == null ? '' : b);
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** 优先比对 hash；旧资料只有明文 password 时退回明文（登入后会升级） */
+function verifyPassword(user, password) {
+  if (!user) return false;
+  if (user.passwordHash && user.salt) {
+    return constantTimeEquals(hashPassword(password, user.salt), user.passwordHash);
+  }
+  if (user.password) return constantTimeEquals(password, user.password);
+  return false;
+}
+
+/** 旧明文 → hash（教学/演示用；mock 重置后种子已是 hash，通常无需调用） */
+function migratePassword(user, plainPassword) {
+  var salt = generateSalt();
+  user.passwordHash = hashPassword(plainPassword, salt);
+  user.salt = salt;
+  user.password = '';
+  return user;
+}
 
 function pad2(n) {
   return (n < 10 ? '0' : '') + n;
@@ -168,6 +211,12 @@ function createSeedData() {
     { userID: 'S2204', name: '陳小美', role: 'Student', password: 'student123', email: 's2204@school.edu.hk', class: '6A', club: '義工團', grade: 'S6', isOfficer: false },
     { userID: 'S2205', name: '林小強', role: 'Student', password: 'student123', email: 's2205@school.edu.hk', class: '4B', club: '無', grade: 'S4', isOfficer: false }
   ];
+
+  // v1.6：種子帳號的明文只在啟動瞬間用來計算雜湊，資料層不保留（與 GAS seedUserRow_ 行為一致）
+  users.forEach(function (u) {
+    if (!u.password) return;
+    migratePassword(u, u.password);
+  });
 
   var events = [
     seedEvent('20260925a', '中秋節慶祝會', '其他', '禮堂', '2026-09-10 08:00', '2026-09-20 18:00', '2026-09-25 15:00', '2026-09-25 17:00', 'ALL', 'ALL', 'ALL', false, 100, 'T002', true),
@@ -549,7 +598,8 @@ ACTIONS.login = function (p) {
   if (!userID) fail('INVALID_PARAM', '缺少參數：userID');
   if (!password) fail('INVALID_PARAM', '缺少參數：password');
   var u = getUser(userID);
-  if (!u || u.password !== password) fail('AUTH_FAILED', '帳號或密碼錯誤');
+  // v1.6：改用加鹽 SHA-256 雜湊比對（與 GAS verifyPassword_ 一致）
+  if (!u || !verifyPassword(u, password)) fail('AUTH_FAILED', '帳號或密碼錯誤');
   return ok({ user: userPublic(u), now: nowStr() });
 };
 
@@ -1162,6 +1212,28 @@ ACTIONS.health = function () {
 ACTIONS.__reset = function () {
   resetData();
   return ok({ reset: true, now: nowStr() });
+};
+
+/* 测试辅助（仅 mock，v1.6）：检查资料层是否存在明文密码 */
+ACTIONS.__dbcheck = function () {
+  var plaintext = DATA.users.filter(function (u) {
+    return String(u.password == null ? '' : u.password).length > 0;
+  }).length;
+  var hashed = DATA.users.filter(function (u) {
+    return !!u.passwordHash && !!u.salt;
+  }).length;
+  var first = DATA.users[0] || {};
+  return ok({
+    users: DATA.users.length,
+    plaintextPasswords: plaintext,
+    hashedUsers: hashed,
+    sample: {
+      userID: first.userID || '',
+      password: first.password == null ? '' : first.password,
+      passwordHashLen: String(first.passwordHash || '').length,
+      saltLen: String(first.salt || '').length
+    }
+  });
 };
 
 /* =============================================================================
