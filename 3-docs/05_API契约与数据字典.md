@@ -635,3 +635,70 @@ migratePasswords();   // 回传「已遷移 N 筆，跳過 M 筆（無明文密�
 | 旧资料 | 不需停机：执行 `migratePasswords()` 即可，或让用户下次登录时自动升级 |
 | 测试辅助 | mock server 新增 `?action=__dbcheck`（仅本机，回传 `plaintextPasswords` / `hashedUsers` / 样本长度） |
 | 版本 | `health` 回 `"1.6"`；mock 启动横幅同 |
+---
+
+## 十二、v1.7 变更（隐私同意 / 登录锁定 / 超时登出）
+
+### 12.1 隐私政策同意（强制）
+
+`login` 新增参数 `agreePrivacy`（布尔）：
+
+| 情况 | 结果 |
+| --- | --- |
+| `agreePrivacy === true` | 继续验证账号密码 |
+| 缺省／`false` | `{"success":false,"code":"PRIVACY_NOT_ACCEPTED","message":"請先閱讀並同意《隱私政策》才能登入"}` |
+
+- 前端：`login.html` 新增 `#agreePrivacy` 勾选框（链接 `privacy.html`），未勾选时**不发送请求**，显示 `#privacyError`；勾选状态记在 `localStorage.ces_privacy_agreed`，仅用于减少重复勾选。
+- 后端在 `login_` 内**再次检查**，前端绕过也无效。
+- 隐私政策网页：`1-frontend/privacy.html`；文档：`3-docs/13_隐私政策.md`。
+
+### 12.2 账号正規化
+
+| 字段 | 规则 |
+| --- | --- |
+| `userID` | `String(...).trim().toUpperCase()` 后比对（前后空白忽略、不分大小写） |
+| `password` | **原样比对，不 trim**（前导／尾随空格视为密码的一部分） |
+
+> 所以 `"  s2201  "` 可登录，但 `" student123"` 不可登录。
+
+### 12.3 登录失败锁定
+
+| 参数 | 值 |
+| --- | --- |
+| 最大失败次数 | 5（`LOGIN_MAX_FAIL`） |
+| 锁定时长 | 15 分钟（`LOGIN_LOCK_MINUTES`） |
+| 存储 | GAS：`CacheService.getScriptCache()`（TTL 30 分钟）；mock：进程内 `Map` |
+
+响应：
+
+- 失败（未达门槛）：`{"success":false,"code":"AUTH_FAILED","message":"帳號或密碼錯誤","data":{"attempts":N}}`
+- 第 5 次失败：`data` 追加 `{"locked":true,"remainMinutes":15}`
+- 锁定期间（即使密码正确）：`{"success":false,"code":"ACCOUNT_LOCKED","message":"登入失敗次數過多，請 15 分鐘後再試","data":{"attempts":5,"locked":true,"remainMinutes":15}}`
+- 登录成功会清零计数。
+
+### 12.4 超时自动登出（前端）
+
+| 参数 | 值 |
+| --- | --- |
+| 无操作阈值 | 30 分钟（`CES_AUTH.IDLE_MINUTES`） |
+| localStorage | `ces_login_at`（登录时间）、`ces_last_active`（最近操作，15 秒节流更新） |
+| 行为 | `CES_AUTH.requireLogin()` 发现超时 → 清除会话 → 跳 `login.html?expired=1&next=…`，登录页显示「登入已逾時（30 分鐘無操作），請重新登入。」 |
+| API 侧 | `api.js` 每次请求成功后调用 `CES_AUTH.touch()`，因此「有在操作」会续期 |
+
+### 12.5 新增错误码
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| `PRIVACY_NOT_ACCEPTED` | 200（信封失败） | 未同意隐私政策 |
+| `ACCOUNT_LOCKED` | 200（信封失败） | 账号因连续失败被锁定 |
+
+### 12.6 调试用 action（仅 mock server）
+
+| action | 说明 |
+| --- | --- |
+| `__unlock` | 清除某账号的失败计数（参数 `userID`），供测试与演示使用；GAS 端不提供 |
+
+### 12.7 部署注意
+
+- GAS：**需要重新部署**（`02_Auth.gs`、`07_Utils.gs` 有改动；`Users` 表结构未变，不必重跑 `setupDatabase()`）；`health` 应显示 `1.7`。
+- 前端：更新 `1-frontend`（`login.html`、`privacy.html`、`auth.js`、`api.js`）。

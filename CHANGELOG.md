@@ -6,7 +6,7 @@
 
 ---
 
-## 一眼看懂：六個版本
+## 一眼看懂：七個版本
 
 | 版本 | 主題 | 測試 | 對應提交 |
 | --- | --- | --- | --- |
@@ -17,13 +17,40 @@
 | **v1.3** | 署名與全站浮水印、手機月曆活動名稱走馬燈、GitHub 教學文件 | — | `9a94879` |
 | **v1.4** | 修正彈窗灰屏（z-index）、報名成功改全寬橫幅、時間以後端為準 | 76 / 76 | `d4bcc4c` `2df4174` |
 | **v1.5** | 活動列表多維篩選與雙向排序、點名頁活動篩選與狀態標識 | 91 / 91 | `3bc73f3` `8042c94` |
-| **v1.6** | 密碼改「加鹽 SHA-256 雜湊」、登入自動升級、學校 SQL 適配方案 | 94 / 94 | 本輪提交 |
+| **v1.6** | 密碼改「加鹽 SHA-256 雜湊」、登入自動升級、學校 SQL 適配方案 | 94 / 94 | `c4b16fc` |
+| **v1.7** | 隱私政策同意、登入失敗鎖定、逾時登出、帳號正規化 | 104 / 104 | 本輪提交 |
 
 > 另有 12 個「GitHub 網頁介面」提交（`709c3ad`…`1409dca`），是在瀏覽器上直接改的：新增 `index.html` 自動跳轉、更新 GAS 網址、FullCalendar 中文化、移除登入頁測試帳號提示。
 
 ---
 
-## v1.6（最新）— 密碼安全
+## v1.7（最新）— 帳號安全與隱私
+
+**功能**
+- 登入頁新增「我已閱讀並同意《隱私政策》」勾選框；**未勾選不可登入**（前端不送請求、後端回 `PRIVACY_NOT_ACCEPTED`）
+- 新增 `1-frontend/privacy.html`：收集哪些資料／用途／保存期限／安全措施／你的權利
+- **連續 5 次登入失敗鎖定 15 分鐘**（GAS 用 `CacheService`、mock 用 `Map`）；鎖定期間即使密碼正確也拒絕
+- **30 分鐘無操作自動登出**：`CES_AUTH.isIdleExpired()` → 跳 `login.html?expired=1&next=…` 並顯示提示
+- **帳號正規化**：UserID 去前後空白、不分大小寫；密碼**不** trim（前導空格視為密碼一部分）
+- 登入失敗會回 `attempts`（第 N 次失敗），達門檻回 `locked`／`remainMinutes`
+
+**檔案**
+- `2-backend/07_Utils.gs`（`VERSION 1.7`、`getUser_` 正規化、`LOGIN_MAX_FAIL`／`LOGIN_LOCK_MINUTES`／`getLoginLock_`／`registerLoginFailure_`／`clearLoginFailures_`）
+- `2-backend/02_Auth.gs`（`login_` 改寫：隱私檢查 → 鎖定檢查 → 驗證 → 計次／清零）
+- `4-local-demo/server.js`（同邏輯、`__unlock`、`VERSION 1.7`）
+- `1-frontend/login.html`（勾選框、逾時提示、錯誤碼處理）、`1-frontend/privacy.html`（新增）、`assets/js/auth.js`（`touch`／`isIdleExpired`／`requireLogin`）、`assets/js/api.js`（`agreePrivacy`、成功後 `touch()`）
+- `3-docs/05_API契约与数据字典.md`（第十二節）、`3-docs/07_测试报告与验收.md`（§2.8）、新增 `3-docs/13_隐私政策.md`
+
+**部署**
+- 需要重新部署 GAS（`02_Auth.gs`、`07_Utils.gs`）；`Users` 表結構未變，不必重跑 `setupDatabase()`
+- `?action=health` 應回 `"1.7"`
+- 前端更新 `login.html`、`privacy.html`、`auth.js`、`api.js`
+
+**測試**：104 / 104 全部通過（新增 10 項）；另附**邊界與異常輸入離線測試 14 / 14**（空白 9 變體、特殊字元、Unicode、注入字串、長度 1–4096、型別異常、雪崩效應）
+
+---
+
+## v1.6 — 密碼安全
 
 **功能**
 - `Users` 表新增 `PasswordHash`（64 字 hex）與 `Salt`（32 字 hex），`Password` 欄保留但清空

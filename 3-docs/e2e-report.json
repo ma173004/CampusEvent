@@ -1,5 +1,5 @@
 {
-  "summary": "94/94",
+  "summary": "104/104",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -11,9 +11,14 @@
       "pass": true
     },
     {
+      "name": "login: 未勾隱私政策不可登入",
+      "pass": true,
+      "detail": "text-danger small mb-2"
+    },
+    {
       "name": "login: 錯誤提示",
       "pass": true,
-      "detail": "帳號或密碼錯誤"
+      "detail": "帳號或密碼錯誤（第 1 次失敗，連續 5 次將鎖定 15 分鐘）"
     },
     {
       "name": "dashboard: 導航與歡迎語",
@@ -453,6 +458,51 @@
       "name": "v1.6: 資料庫查不到明文密碼",
       "pass": true,
       "detail": "{\"users\":8,\"plaintextPasswords\":0,\"hashedUsers\":8,\"sample\":{\"userID\":\"U001\",\"password\":\"\",\"passwordHashLen\":64,\"saltLen\":32}}"
+    },
+    {
+      "name": "v1.7: API 未同意隱私政策不可登入",
+      "pass": true,
+      "detail": "請先閱讀並同意《隱私政策》才能登入"
+    },
+    {
+      "name": "v1.7: 帳號前後空白與小寫可登入",
+      "pass": true,
+      "detail": "userID=S2201"
+    },
+    {
+      "name": "v1.7: 密碼前導空格不可登入",
+      "pass": true,
+      "detail": "帳號或密碼錯誤 (attempts=1)"
+    },
+    {
+      "name": "v1.7: 注入字串僅視為字串",
+      "pass": true,
+      "detail": "AUTH_FAILED"
+    },
+    {
+      "name": "v1.7: 連續 5 次失敗鎖定帳號",
+      "pass": true,
+      "detail": "第5次 locked=true, 第6次(正確密碼)=ACCOUNT_LOCKED, 剩餘 15 分鐘"
+    },
+    {
+      "name": "v1.7: 登入頁顯示鎖定提示",
+      "pass": true,
+      "detail": "登入失敗次數過多，請 15 分鐘後再試"
+    },
+    {
+      "name": "v1.7: 解鎖後可正常登入",
+      "pass": true,
+      "detail": "李小花"
+    },
+    {
+      "name": "v1.7: 逾時自動登出並提示",
+      "pass": true,
+      "detail": "/login.html?expired=1&next=dashboard.html / 登入已逾時（30 分鐘無操作），請重新登入。"
+    },
+    {
+      "name": "v1.7: 隱私政策頁可開啟",
+      "pass": true,
+      "detail": "隱私政策 · 校園活動管理系統"
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",
