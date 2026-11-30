@@ -82,7 +82,11 @@
           e2.raw = text;
           throw e2;
         }
-        if (json && json.success === true) return json.data;
+        if (json && json.success === true) {
+          // v1.7：任何成功請求都代表「有活動」→ 更新逾時計時器
+          if (window.CES_AUTH && CES_AUTH.touch) CES_AUTH.touch();
+          return json.data;
+        }
         var err = new Error((json && json.message) || '請求失敗');
         err.code = (json && json.code) || 'UNKNOWN';
         err.data = (json && json.data) || null;
@@ -116,9 +120,9 @@
 
     health: function () { return get('health'); },
 
-    // 登录
-    login: function (userID, password) {
-      return post('login', { userID: userID, password: password });
+    // 登录（v1.7：必须同意隐私政策；v1.7 帐号不分大小写、密码不 trim）
+    login: function (userID, password, agreePrivacy) {
+      return post('login', { userID: userID, password: password, agreePrivacy: agreePrivacy === true });
     },
 
     // 活动

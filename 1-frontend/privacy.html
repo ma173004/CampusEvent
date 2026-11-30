@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>隱私政策 · 校園活動管理系統</title>
+  <link rel="icon" href="assets/img/logo.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <div class="ces-watermark" aria-hidden="true"></div>
+
+  <nav class="navbar navbar-expand ces-navbar sticky-top">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="login.html">
+        <img src="assets/img/logo.png" alt="" width="34" height="34" class="rounded">
+        <span>校園活動管理系統</span>
+      </a>
+      <a class="btn btn-sm btn-ces-ghost ms-auto" href="login.html">
+        <i class="bi bi-arrow-left me-1"></i>返回登入
+      </a>
+    </div>
+  </nav>
+
+  <main class="ces-page py-4" style="max-width: 900px;">
+    <div class="ces-hero mb-4">
+      <h1 class="h3 mb-1"><i class="bi bi-shield-lock me-2"></i>隱私政策（Privacy Policy）</h1>
+      <p class="mb-0">最後更新：2026-11-30 ｜ 適用於本系統的學生、老師與管理員帳號</p>
+    </div>
+
+    <div class="ces-card mb-4">
+      <div class="card-body">
+        <p class="mb-3">
+          本系統是香港中學 ICT SBA 的專題研習作品，用來管理校園活動的報名與點名。
+          我們只收集<strong>運作活動報名所必需</strong>的資料，並以「最小必要」為原則。以下說明收集什麼、為什麼收集、如何保護，以及你可以怎樣查詢或更正。
+        </p>
+
+        <h2 class="h6 mt-4"><i class="bi bi-1-circle me-1"></i>一、我們收集哪些資料？</h2>
+        <div class="table-responsive">
+          <table class="table table-ces align-middle mb-0">
+            <thead>
+              <tr><th>資料</th><th>來源</th><th>用途</th><th>是否必需</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>學號／工號（UserID）</td><td>學校提供</td><td>登入識別、報名紀錄</td><td>必需</td></tr>
+              <tr><td>姓名</td><td>學校提供</td><td>點名名單、報名確認</td><td>必需</td></tr>
+              <tr><td>班別／年級</td><td>學校提供</td><td>活動資格判斷（例如只限 S5）</td><td>必需</td></tr>
+              <tr><td>學會／職位（是否幹事）</td><td>學校提供</td><td>活動資格判斷（例如只限美術學會）</td><td>視活動而定</td></tr>
+              <tr><td>學校 Email</td><td>學校提供</td><td>活動提醒、候補遞補通知</td><td>選擇性（可關閉提醒）</td></tr>
+              <tr><td>活動報名紀錄</td><td>系統產生</td><td>名額、候補、出席紀錄</td><td>必需</td></tr>
+              <tr><td>密碼</td><td>使用者設定</td><td>登入驗證</td><td>必需（只存加鹽雜湊，不存明文）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="h6 mt-4"><i class="bi bi-2-circle me-1"></i>二、我們「不」收集什麼？</h2>
+        <ul class="mb-0">
+          <li>不收集身份證號碼、地址、電話號碼、成績、健康資料。</li>
+          <li>不使用追蹤廣告 Cookie；本系統只用瀏覽器 <code>localStorage</code> 保存登入狀態。</li>
+          <li>不把資料賣給、租給或分享給任何第三方作行銷用途。</li>
+        </ul>
+
+        <h2 class="h6 mt-4"><i class="bi bi-3-circle me-1"></i>三、資料存在哪裡？</h2>
+        <ul class="mb-0">
+          <li><strong>正式部署</strong>：Google 試算表（由學校 Google 帳戶持有），經 Google Apps Script 存取；傳輸全程 HTTPS（TLS）。</li>
+          <li><strong>本機示範</strong>：資料只存在執行中的 Node 程序記憶體，關閉即消失，不會上傳。</li>
+          <li>日後若接入學校 SQL，只會讀取「班別／年級／學會」等資格欄位，密碼驗證交由學校系統處理。</li>
+        </ul>
+
+        <h2 class="h6 mt-4"><i class="bi bi-4-circle me-1"></i>四、保存期限</h2>
+        <ul class="mb-0">
+          <li>活動報名與出席紀錄：保存至該學年結束後 1 年，用於統計與活動檢討。</li>
+          <li>登入失敗紀錄：15 分鐘後自動失效（用於防止暴力猜測密碼）。</li>
+          <li>登入狀態：30 分鐘無操作自動登出。</li>
+        </ul>
+
+        <h2 class="h6 mt-4"><i class="bi bi-5-circle me-1"></i>五、安全措施</h2>
+        <ul class="mb-0">
+          <li>密碼以 <strong>加鹽 SHA-256 雜湊</strong> 儲存（不可逆），管理員亦無法查看原始密碼；忘記密碼只能重設。</li>
+          <li>全站 HTTPS；所有請求都在伺服器端再檢查角色權限，不信任前端隱藏按鈕。</li>
+          <li>連續 5 次登入失敗鎖定 15 分鐘，降低暴力破解風險。</li>
+          <li>資料庫（試算表）只開放給指定管理員帳戶，不公開分享連結。</li>
+        </ul>
+
+        <h2 class="h6 mt-4"><i class="bi bi-6-circle me-1"></i>六、你的權利</h2>
+        <ul class="mb-0">
+          <li><strong>查閱</strong>：登入後可查看自己的報名與出席紀錄。</li>
+          <li><strong>更正</strong>：姓名／班別等資料由學校提供，如有錯誤請聯絡負責老師或管理員更正。</li>
+          <li><strong>退出提醒</strong>：可要求停止活動提醒 Email（不影響報名功能）。</li>
+          <li><strong>刪除</strong>：畢業或離校後，可要求刪除個人報名紀錄（法律或學校政策要求保留者除外）。</li>
+        </ul>
+
+        <h2 class="h6 mt-4"><i class="bi bi-7-circle me-1"></i>七、同意與聯絡</h2>
+        <p class="mb-2">
+          登入時勾選「我已閱讀並同意《隱私政策》」即表示你同意上述資料處理方式；
+          未勾選者系統會拒絕登入。你亦可隨時登出、不再使用本系統。
+        </p>
+        <p class="mb-0 muted small">
+          負責老師／資料保護聯絡：陳主任（校園活動管理系統管理員）· 學校資訊科技組<br>
+          本政策如有更新，會在本頁顯示最新日期，重大變更會於登入頁提示。
+        </p>
+      </div>
+    </div>
+
+    <p class="muted small mb-0">
+      <i class="bi bi-info-circle me-1"></i>
+      本頁內容同時收錄於交付文件 <code>3-docs/13_隐私政策.md</code>，供 SBA 報告引用。
+    </p>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

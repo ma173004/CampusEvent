@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
@@ -38,6 +38,8 @@
       <h3 class="mb-1">會員登入</h3>
       <p class="muted small mb-4">請使用學號或工號登入系統</p>
 
+      <div id="loginNotice" class="alert alert-warning py-2 small d-none" role="status"></div>
+
       <form id="loginForm" novalidate>
         <div class="mb-3">
           <label for="userID" class="form-label fw-semibold">學號 / 工號</label>
@@ -60,9 +62,23 @@
           </div>
         </div>
 
-        <div class="form-check mb-3">
+        <div class="form-check mb-2">
           <input class="form-check-input" type="checkbox" id="showPwd">
           <label class="form-check-label small" for="showPwd">顯示密碼</label>
+        </div>
+
+        <!-- v1.7：隱私政策同意（未勾選不能登入；後端也會再檢查一次） -->
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" id="agreePrivacy"
+                 aria-required="true" required>
+          <label class="form-check-label small" for="agreePrivacy">
+            我已閱讀並同意
+            <a href="privacy.html" target="_blank" rel="noopener">《隱私政策》</a>
+            （收集學號、姓名、班別、Email，僅用於活動報名與通知）
+          </label>
+        </div>
+        <div id="privacyError" class="text-danger small mb-2 d-none" role="alert">
+          <i class="bi bi-exclamation-circle me-1"></i>請先閱讀並勾選同意《隱私政策》才能登入
         </div>
 
         <div id="loginError" class="alert alert-danger py-2 small d-none" role="alert"></div>
@@ -87,6 +103,26 @@
       var togglePwdIcon = document.getElementById('togglePwdIcon');
       var errorBox = document.getElementById('loginError');
       var loginBtn = document.getElementById('loginBtn');
+      var agreeBox = document.getElementById('agreePrivacy');
+      var privacyError = document.getElementById('privacyError');
+      var noticeBox = document.getElementById('loginNotice');
+      var PRIVACY_KEY = 'ces_privacy_agreed';
+
+      /* v1.7：登入逾時提示 */
+      if (CES_UI.qs('expired') === '1') {
+        noticeBox.innerHTML = '<i class="bi bi-clock-history me-1"></i>登入已逾時（' +
+          (CES_AUTH.IDLE_MINUTES || 30) + ' 分鐘無操作），請重新登入。';
+        noticeBox.classList.remove('d-none');
+      }
+
+      /* v1.7：記住上次是否已同意，減少每次勾選 */
+      try {
+        if (localStorage.getItem(PRIVACY_KEY) === '1') agreeBox.checked = true;
+      } catch (e) { /* ignore */ }
+      agreeBox.addEventListener('change', function () {
+        try { localStorage.setItem(PRIVACY_KEY, agreeBox.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+        if (agreeBox.checked) privacyError.classList.add('d-none');
+      });
 
       /* 登入成功後要前往的頁面：只允許同站的 xxx.html（可帶 query），避免 open redirect */
       function nextTarget() {
@@ -143,16 +179,35 @@
         var password = pwdInput.value;
         if (!userID) { showError('請輸入學號或工號'); userInput.focus(); return; }
         if (!password) { showError('請輸入密碼'); pwdInput.focus(); return; }
+        if (!agreeBox.checked) {
+          privacyError.classList.remove('d-none');
+          agreeBox.focus();
+          return;
+        }
+        privacyError.classList.add('d-none');
 
         setBusy(true);
-        CES_AUTH.login(userID, password).then(function () {
+        CES_AUTH.login(userID, password, true).then(function () {
           // 教師 / 管理員同樣以首頁為入口，管理功能由導航列進入
           location.replace(nextTarget());
         }).catch(function (err) {
           setBusy(false);
           var code = err && err.code;
           if (code === 'AUTH_FAILED') {
-            showError((err && err.message) || '帳號或密碼錯誤');
+            var baseMsg = (err && err.message) || '帳號或密碼錯誤';
+            if (err && err.data && err.data.locked) {
+              showError(baseMsg + '（已鎖定，剩餘 ' + (err.data.remainMinutes || 15) + ' 分鐘）');
+            } else if (err && err.data && err.data.attempts) {
+              showError(baseMsg + '（第 ' + err.data.attempts + ' 次失敗，連續 5 次將鎖定 15 分鐘）');
+            } else {
+              showError(baseMsg);
+            }
+          } else if (code === 'ACCOUNT_LOCKED') {
+            showError((err && err.message) || '登入失敗次數過多，請稍後再試');
+          } else if (code === 'PRIVACY_NOT_ACCEPTED') {
+            privacyError.classList.remove('d-none');
+            agreeBox.checked = false;
+            agreeBox.focus();
           } else if (code === 'NETWORK_ERROR' || code === 'TIMEOUT' ||
                      code === 'BAD_RESPONSE' || String(code || '').indexOf('HTTP_') === 0) {
             showError('無法連接後端，請先啟動本地 mock server 或部署 GAS');

@@ -26,7 +26,7 @@ var CONFIG = {
   //  B. 独立脚本 → 把试算表 ID 填进来（URL 中 /d/ 与 /edit 之间那一串）。
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Hong_Kong',
-  VERSION: '1.6',
+  VERSION: '1.7',
   SHEET_USERS: 'Users',
   SHEET_EVENTS: 'Events',
   SHEET_REGISTRATIONS: 'Registrations',
@@ -340,6 +340,53 @@ function migratePasswords() {
   return msg;
 }
 
+/* ============================== 四之三、登入失敗鎖定（v1.7） ============================== */
+
+var LOGIN_MAX_FAIL = 5;          // 連續失敗幾次後鎖定
+var LOGIN_LOCK_MINUTES = 15;     // 鎖定幾分鐘
+
+function loginFailKey_(userID) {
+  return 'login_fail_' + String(userID === null || userID === undefined ? '' : userID).trim().toUpperCase();
+}
+
+/**
+ * 讀取鎖定狀態。
+ * 用 CacheService 而不是 Users 表：①不污染資料表 ②自動過期 ③不影響登入流程速度。
+ * @return {{locked:boolean, attempts:number, remainMinutes:number}}
+ */
+function getLoginLock_(userID) {
+  var raw = null;
+  try { raw = CacheService.getScriptCache().get(loginFailKey_(userID)); } catch (e) { raw = null; }
+  if (!raw) return { locked: false, attempts: 0, remainMinutes: 0 };
+  var st;
+  try { st = JSON.parse(raw); } catch (e) { st = {}; }
+  var ts = new Date().getTime();
+  var locked = !!(st.lockedUntil && st.lockedUntil > ts);
+  return {
+    locked: locked,
+    attempts: st.attempts || 0,
+    remainMinutes: locked ? Math.max(1, Math.ceil((st.lockedUntil - ts) / 60000)) : 0
+  };
+}
+
+/** 記一次失敗；達到門檻就寫入 lockedUntil */
+function registerLoginFailure_(userID) {
+  var st = getLoginLock_(userID);
+  var attempts = (st.attempts || 0) + 1;
+  var data = { attempts: attempts };
+  var locked = attempts >= LOGIN_MAX_FAIL;
+  if (locked) data.lockedUntil = new Date().getTime() + LOGIN_LOCK_MINUTES * 60000;
+  try {
+    CacheService.getScriptCache().put(loginFailKey_(userID), JSON.stringify(data), 30 * 60);
+  } catch (e) { /* 快取不可用時不阻擋登入（可用性優先） */ }
+  return { locked: locked, attempts: attempts, remainMinutes: locked ? LOGIN_LOCK_MINUTES : 0 };
+}
+
+/** 登入成功後清除失敗紀錄 */
+function clearLoginFailures_(userID) {
+  try { CacheService.getScriptCache().remove(loginFailKey_(userID)); } catch (e) { /* ignore */ }
+}
+
 /** 任意单元格转数字（失败返回 def） */
 function cellNumber_(v, def) {
   if (v === undefined || v === null || v === '') return def;
@@ -613,9 +660,11 @@ function saveRegistrationRow_(r) {
 /* ============================== 七、查询辅助 ============================== */
 
 function getUser_(users, userID) {
-  var id = String(userID === null || userID === undefined ? '' : userID);
+  // v1.7：帳號比對自動去前後空白、不分大小寫（S2201 / s2201 / " S2201 " 都視為同一人）
+  var id = String(userID === null || userID === undefined ? '' : userID).trim().toUpperCase();
+  if (!id) return null;
   for (var i = 0; i < users.length; i++) {
-    if (users[i].userID === id) return users[i];
+    if (String(users[i].userID).trim().toUpperCase() === id) return users[i];
   }
   return null;
 }

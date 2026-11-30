@@ -14,24 +14,44 @@
 /* ============================== 3.1 login (POST) ============================== */
 
 /**
- * 请求：{"action":"login","userID":"S2201","password":"student123"}
+ * 请求：{"action":"login","userID":"S2201","password":"student123","agreePrivacy":true}
  * 成功：data = { user:{userID,name,role,email,class,club,grade,isOfficer}, now }
- * 失败：AUTH_FAILED「帳號或密碼錯誤」
+ * 失败：PRIVACY_NOT_ACCEPTED / INVALID_PARAM / AUTH_FAILED / ACCOUNT_LOCKED
+ *
+ * v1.7：
+ *   1. 必須 agreePrivacy === true（登入頁勾選《隱私政策》），否則 PRIVACY_NOT_ACCEPTED；
+ *   2. 帳號自動去前後空白、不分大小寫；密碼**不 trim**（空格是密碼的一部分）；
+ *   3. 同一帳號連續失敗 5 次 → 鎖 15 分鐘（ACCOUNT_LOCKED，含剩餘分鐘）。
  */
 function login_(params) {
-  var userID = trimParam_(params, 'userID');
+  var rawID = params.userID === undefined || params.userID === null ? '' : String(params.userID);
+  var userID = rawID.trim().toUpperCase();
   var password = params.password === undefined || params.password === null
     ? '' : String(params.password);
+  var agree = params.agreePrivacy === true || String(params.agreePrivacy).toLowerCase() === 'true';
 
   if (!userID) apiFail_('INVALID_PARAM', '缺少參數：userID');
   if (!password) apiFail_('INVALID_PARAM', '缺少參數：password');
+  if (!agree) apiFail_('PRIVACY_NOT_ACCEPTED', '請先閱讀並同意《隱私政策》才能登入');
+
+  // 先檢查鎖定：已鎖定時即使密碼正確也不放行
+  var lock = getLoginLock_(userID);
+  if (lock.locked) {
+    apiFail_('ACCOUNT_LOCKED', '登入失敗次數過多，請 ' + lock.remainMinutes + ' 分鐘後再試',
+      { remainMinutes: lock.remainMinutes, attempts: lock.attempts });
+  }
 
   var users = readUsers_();
   var user = getUser_(users, userID);
   // 账号不存在或密码不符统一返回同一提示，避免账号枚举
   if (!user || !verifyPassword_(user, password)) {
-    apiFail_('AUTH_FAILED', '帳號或密碼錯誤');
+    var fail = registerLoginFailure_(userID);
+    apiFail_('AUTH_FAILED', '帳號或密碼錯誤',
+      fail.locked ? { locked: true, remainMinutes: fail.remainMinutes, attempts: fail.attempts }
+                  : { attempts: fail.attempts });
   }
+
+  clearLoginFailures_(userID);
 
   // v1.6：舊明文密碼登入成功 → 立即升級為雜湊（對使用者無感）
   if (!user.passwordHash && user.password) {

@@ -20,7 +20,7 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.6';
+var VERSION = '1.7';
 var TZ = 'Asia/Hong_Kong';
 var PORT = parseInt(process.env.PORT, 10) || 8787;
 var API_PREFIX = '/api';
@@ -74,13 +74,50 @@ function verifyPassword(user, password) {
   return false;
 }
 
-/** 旧明文 → hash（教学/演示用；mock 重置后种子已是 hash，通常无需调用） */
+/** 舊明文 → hash（教学/演示用；mock 重置后种子已是 hash，通常无需调用） */
 function migratePassword(user, plainPassword) {
   var salt = generateSalt();
   user.passwordHash = hashPassword(plainPassword, salt);
   user.salt = salt;
   user.password = '';
   return user;
+}
+
+/* ------------------- v1.7：登入失敗鎖定（对应 GAS 07_Utils.gs 四之三节） ------------------- */
+
+var LOGIN_MAX_FAIL = 5;
+var LOGIN_LOCK_MINUTES = 15;
+var LOGIN_FAIL_MAP = {};   // userID -> { attempts, lockedUntil }
+
+function loginFailKey(userID) {
+  return String(userID == null ? '' : userID).trim().toUpperCase();
+}
+
+function getLoginLock(userID) {
+  var st = LOGIN_FAIL_MAP[loginFailKey(userID)];
+  if (!st) return { locked: false, attempts: 0, remainMinutes: 0 };
+  var locked = !!(st.lockedUntil && st.lockedUntil > Date.now());
+  return {
+    locked: locked,
+    attempts: st.attempts || 0,
+    remainMinutes: locked ? Math.max(1, Math.ceil((st.lockedUntil - Date.now()) / 60000)) : 0
+  };
+}
+
+function registerLoginFailure(userID) {
+  var key = loginFailKey(userID);
+  var st = LOGIN_FAIL_MAP[key] || { attempts: 0 };
+  st.attempts = (st.attempts || 0) + 1;
+  if (st.attempts >= LOGIN_MAX_FAIL) {
+    st.lockedUntil = Date.now() + LOGIN_LOCK_MINUTES * 60000;
+  }
+  LOGIN_FAIL_MAP[key] = st;
+  var locked = st.attempts >= LOGIN_MAX_FAIL;
+  return { locked: locked, attempts: st.attempts, remainMinutes: locked ? LOGIN_LOCK_MINUTES : 0 };
+}
+
+function clearLoginFailures(userID) {
+  delete LOGIN_FAIL_MAP[loginFailKey(userID)];
 }
 
 function pad2(n) {
@@ -315,9 +352,11 @@ function ok(data, extra) {
  * =========================================================================== */
 
 function getUser(userID) {
-  var id = String(userID == null ? '' : userID);
+  // v1.7：自動去前後空白、不分大小寫
+  var id = String(userID == null ? '' : userID).trim().toUpperCase();
+  if (!id) return null;
   for (var i = 0; i < DATA.users.length; i++) {
-    if (DATA.users[i].userID === id) return DATA.users[i];
+    if (String(DATA.users[i].userID).trim().toUpperCase() === id) return DATA.users[i];
   }
   return null;
 }
@@ -593,13 +632,28 @@ var ACTIONS = {};
 
 /* 3.1 login (POST) */
 ACTIONS.login = function (p) {
-  var userID = String(p.userID == null ? '' : p.userID).trim();
+  var userID = String(p.userID == null ? '' : p.userID).trim().toUpperCase();
   var password = String(p.password == null ? '' : p.password);
+  var agree = p.agreePrivacy === true || String(p.agreePrivacy).toLowerCase() === 'true';
   if (!userID) fail('INVALID_PARAM', '缺少參數：userID');
   if (!password) fail('INVALID_PARAM', '缺少參數：password');
+  if (!agree) fail('PRIVACY_NOT_ACCEPTED', '請先閱讀並同意《隱私政策》才能登入');
+
+  var lock = getLoginLock(userID);
+  if (lock.locked) {
+    fail('ACCOUNT_LOCKED', '登入失敗次數過多，請 ' + lock.remainMinutes + ' 分鐘後再試',
+      { remainMinutes: lock.remainMinutes, attempts: lock.attempts });
+  }
+
   var u = getUser(userID);
   // v1.6：改用加鹽 SHA-256 雜湊比對（與 GAS verifyPassword_ 一致）
-  if (!u || !verifyPassword(u, password)) fail('AUTH_FAILED', '帳號或密碼錯誤');
+  if (!u || !verifyPassword(u, password)) {
+    var f = registerLoginFailure(userID);
+    fail('AUTH_FAILED', '帳號或密碼錯誤',
+      f.locked ? { locked: true, remainMinutes: f.remainMinutes, attempts: f.attempts }
+               : { attempts: f.attempts });
+  }
+  clearLoginFailures(userID);
   return ok({ user: userPublic(u), now: nowStr() });
 };
 
@@ -1208,10 +1262,18 @@ ACTIONS.health = function () {
   return ok({ ok: true, time: nowStr(), version: VERSION });
 };
 
-/* 测试辅助（仅 mock）：重置种子数据，不属于契约 API */
+/* 测试辅助（仅 mock）：重置种子数据 + 登入失败纪录，不属于契约 API */
 ACTIONS.__reset = function () {
   resetData();
+  LOGIN_FAIL_MAP = {};
   return ok({ reset: true, now: nowStr() });
+};
+
+/* 测试辅助（仅 mock，v1.7）：解除某帐号锁定 */
+ACTIONS.__unlock = function (p) {
+  var id = String(p.userID == null ? '' : p.userID);
+  clearLoginFailures(id);
+  return ok({ unlocked: true, userID: loginFailKey(id) });
 };
 
 /* 测试辅助（仅 mock，v1.6）：检查资料层是否存在明文密码 */

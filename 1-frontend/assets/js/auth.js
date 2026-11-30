@@ -7,11 +7,23 @@
   'use strict';
 
   var STORAGE_KEY = 'ces_user';
+  var LOGIN_AT_KEY = 'ces_login_at';
+  var ACTIVE_KEY = 'ces_last_active';
+  var IDLE_MINUTES = 30;   // v1.7：無操作超過 30 分鐘自動登出
+  var TOUCH_GAP_MS = 15000; // 更新 last_active 的節流間隔
+
+  function clearSession() {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LOGIN_AT_KEY);
+    localStorage.removeItem(ACTIVE_KEY);
+  }
 
   /* =========================================================
    * CES_AUTH —— 会话与权限
    * =======================================================*/
   var CES_AUTH = {
+    IDLE_MINUTES: IDLE_MINUTES,
+
     getUser: function () {
       try {
         var raw = localStorage.getItem(STORAGE_KEY);
@@ -23,6 +35,32 @@
 
     setUser: function (user) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+      var now = new Date().getTime();
+      localStorage.setItem(LOGIN_AT_KEY, String(now));
+      localStorage.setItem(ACTIVE_KEY, String(now));
+    },
+
+    /** 記錄一次「有活動」（節流寫入，避免每次點擊都寫 localStorage） */
+    touch: function () {
+      if (!this.getUser()) return;
+      try {
+        var last = parseInt(localStorage.getItem(ACTIVE_KEY) || '0', 10);
+        var now = new Date().getTime();
+        if (!last || now - last > TOUCH_GAP_MS) {
+          localStorage.setItem(ACTIVE_KEY, String(now));
+        }
+      } catch (e) { /* ignore */ }
+    },
+
+    /** 距離上次操作是否已逾時（v1.7） */
+    isIdleExpired: function () {
+      try {
+        var last = parseInt(localStorage.getItem(ACTIVE_KEY) || '0', 10);
+        if (!last) return false;
+        return (new Date().getTime() - last) > IDLE_MINUTES * 60 * 1000;
+      } catch (e) {
+        return false;
+      }
     },
 
     isRole: function () {
@@ -33,11 +71,16 @@
       return roles.indexOf(user.role) !== -1;
     },
 
-    /** 未登录 → 跳登录页；角色不符 → 回首页。返回当前用户。 */
+    /** 未登录 → 跳登录页；逾時 → 跳登录页并提示；角色不符 → 回首页。返回当前用户。 */
     requireLogin: function (roles) {
       var user = this.getUser();
+      var here = location.pathname.split('/').pop() + location.search;
+      if (user && this.isIdleExpired()) {
+        clearSession();
+        location.replace('login.html?expired=1&next=' + encodeURIComponent(here || 'dashboard.html'));
+        return null;
+      }
       if (!user) {
-        var here = location.pathname.split('/').pop() + location.search;
         location.replace('login.html?next=' + encodeURIComponent(here || 'dashboard.html'));
         return null;
       }
@@ -45,18 +88,20 @@
         location.replace('dashboard.html');
         return null;
       }
+      this.touch();
       return user;
     },
 
-    login: function (userID, password) {
-      return API.login(userID, password).then(function (data) {
+    /** 登入（v1.7：必須帶 agreePrivacy=true，後端也會再檢查一次） */
+    login: function (userID, password, agreePrivacy) {
+      return API.login(userID, password, agreePrivacy === true).then(function (data) {
         CES_AUTH.setUser(data.user);
         return data.user;
       });
     },
 
     logout: function () {
-      localStorage.removeItem(STORAGE_KEY);
+      clearSession();
       location.href = 'login.html';
     }
   };
