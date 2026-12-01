@@ -122,20 +122,24 @@
       var initial = (user.name || '?').slice(0, 1);
 
       function item(page, href, icon, label) {
-        var active = page === activePage ? ' active' : '';
+        var isActive = page === activePage;
+        /* v1.8：目前頁面除視覺樣式外，另給讀屏軟體 aria-current */
+        var active = isActive ? ' active' : '';
+        var current = isActive ? ' aria-current="page"' : '';
         return '<li class="nav-item">' +
-          '<a class="nav-link' + active + '" href="' + href + '">' +
+          '<a class="nav-link' + active + '" href="' + href + '"' + current + '>' +
           '<i class="bi ' + icon + '"></i> ' + label + '</a></li>';
       }
 
       host.innerHTML =
-        '<nav class="navbar navbar-expand-lg ces-navbar sticky-top">' +
+        '<nav class="navbar navbar-expand-lg ces-navbar sticky-top" aria-label="主導覽">' +
         '<div class="container-xxl">' +
         '<a class="navbar-brand d-flex align-items-center gap-2" href="dashboard.html">' +
-        '<img src="assets/img/logo.png" alt="logo" class="ces-logo">' +
+        '<img src="assets/img/logo.png" alt="校園活動管理系統標誌" class="ces-logo">' +
         '<span class="ces-brand-text">校園活動管理系統' +
         '<span class="ces-brand-sub">馬君霖 · ICT SBA 專題研習</span></span></a>' +
-        '<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#cesNavCollapse">' +
+        '<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#cesNavCollapse"' +
+        ' aria-label="切換導覽選單" aria-controls="cesNavCollapse" aria-expanded="false">' +
         '<span class="navbar-toggler-icon"></span></button>' +
         '<div class="collapse navbar-collapse" id="cesNavCollapse">' +
         '<ul class="navbar-nav me-auto mb-2 mb-lg-0">' +
@@ -195,12 +199,13 @@
         info: 'bi-info-circle-fill'
       };
       var nav = document.getElementById('ces-nav');
-      var top = 0;
-      if (nav) {
+      function navBottom() {
+        if (!nav) return 0;
         var rect = nav.getBoundingClientRect();
         /* sticky 導覽列被捲走時，橫幅改貼齊視窗頂端 */
-        top = Math.max(0, Math.round(rect.bottom));
+        return Math.max(0, Math.round(rect.bottom));
       }
+      var top = navBottom();
       var duration = opts.duration || 5200;
       var host = document.getElementById('cesBannerHost');
       if (!host) {
@@ -210,6 +215,14 @@
         document.body.appendChild(host);
       }
       host.style.top = top + 'px';
+      /* 首次載入時字型/導覽列高度可能還沒算好（Edge 尤其明顯），補算兩次 */
+      var fixTop = function () { if (host) host.style.top = navBottom() + 'px'; };
+      if (window.requestAnimationFrame) requestAnimationFrame(fixTop);
+      setTimeout(fixTop, 120);
+      if (!host.__cesResizeBound) {
+        host.__cesResizeBound = true;
+        window.addEventListener('resize', fixTop);
+      }
       host.innerHTML = '';
       var el = document.createElement('div');
       el.className = 'ces-banner ces-banner-' + type;

@@ -10,9 +10,10 @@
   <link href="assets/css/style.css" rel="stylesheet">
 </head>
 <body data-page="admin" class="bg-body-tertiary">
+  <a class="skip-link" href="#main">跳至主要內容</a>
   <div id="ces-nav"></div>
 
-  <main class="ces-page container-xxl">
+  <main class="ces-page container-xxl" id="main" tabindex="-1">
     <!-- 頁首 -->
     <section class="ces-hero">
       <h1><i class="bi bi-sliders me-2"></i>教師 / 管理員後台</h1>
@@ -110,6 +111,14 @@
             </select>
             <span id="participantStatusBadge"></span>
             <span class="muted small" id="participantHint"></span>
+            <span class="ms-auto d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-ces-ghost" id="btnExportCsv" disabled>
+                <i class="bi bi-download me-1"></i>匯出 CSV
+              </button>
+              <button type="button" class="btn btn-sm btn-ces-primary" id="btnNotifyParents" disabled>
+                <i class="bi bi-send me-1"></i>通知家長（示範）
+              </button>
+            </span>
           </div>
           <div id="participantQuota" class="mb-1"></div>
           <div id="participantNotice" class="mb-1"></div>
@@ -327,6 +336,27 @@
           <button type="submit" class="btn btn-ces-primary" id="eventSubmitBtn" form="eventForm">
             <i class="bi bi-check2"></i> 儲存
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.8：家長通知示範（只查詢與組裝，不實際發送） -->
+  <div class="modal fade" id="notifyModal" tabindex="-1" aria-labelledby="notifyModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="notifyModalTitle">
+            <i class="bi bi-send me-1"></i>家長通知預覽（示範）
+          </h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+        </div>
+        <div class="modal-body" id="notifyBody">
+          <div class="text-muted">載入中…</div>
+        </div>
+        <div class="modal-footer">
+          <span class="muted small me-auto">示範模式：只查詢與組裝訊息，不會真的發送 Email／SMS</span>
+          <button type="button" class="btn btn-ces-ghost" data-bs-dismiss="modal">關閉</button>
         </div>
       </div>
     </div>

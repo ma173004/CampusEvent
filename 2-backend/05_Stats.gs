@@ -26,6 +26,9 @@
  */
 
 function getDashboardStats_(params) {
+  /* v1.8：統計屬教師／管理員功能，後端補上權限檢查（v1.7 前只靠前端擋） */
+  requireOperator_(params.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+
   var users = readUsers_();
   var events = readEvents_();
   var registrations = readRegistrations_();
@@ -204,4 +207,98 @@ function countAttended_(registrations, eventID) {
     }
   }
   return n;
+}
+
+/* =============================================================================
+ * 05_Stats.gs（續）— v1.8 exportReport_：匯出 CSV（出席名單／活動統計）
+ * 請求：?action=exportReport&userID=U001&type=participants&eventID=20261020a
+ *       ?action=exportReport&userID=U001&type=events
+ * data：{filename, mime, rows, bytes, csv, generatedAt}
+ * ============================================================================= */
+
+function csvCell_(v) {
+  var s = v === null || v === undefined ? '' : String(v);
+  if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function toCsv_(rows) {
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var cells = [];
+    for (var j = 0; j < rows[i].length; j++) cells.push(csvCell_(rows[i][j]));
+    out.push(cells.join(','));
+  }
+  return out.join('\r\n');
+}
+
+function exportReport_(params) {
+  var operator = requireOperator_(params.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+  var type = (trimParam_(params, 'type') || 'participants').toLowerCase();
+  var now = nowString_();
+  var stamp = now.substring(0, 10).replace(/-/g, '');
+  var rows = [];
+  var filename = '';
+
+  if (type === 'participants') {
+    var eventID = trimParam_(params, 'eventID');
+    if (!eventID) apiFail_('INVALID_PARAM', '缺少參數：eventID');
+    var events = readEvents_();
+    var ev = getEventById_(events, eventID);
+    if (!ev) apiFail_('NOT_FOUND', '活動不存在');
+    if (operator.role !== 'Admin' && ev.hostID !== operator.userID) {
+      apiFail_('NOT_AUTHORIZED', '只能匯出自己負責的活動');
+    }
+
+    var users = readUsers_();
+    var regs = readRegistrations_();
+    var list = [];
+    for (var i = 0; i < regs.length; i++) {
+      if (regs[i].eventID === ev.eventID && regs[i].status !== 'Cancelled') list.push(regs[i]);
+    }
+    list.sort(function (a, b) { return a.regTime < b.regTime ? -1 : a.regTime > b.regTime ? 1 : 0; });
+
+    rows.push(['學號', '姓名', '班別', '年級', '狀態', '出席狀態', '報名時間']);
+    for (var k = 0; k < list.length; k++) {
+      var r = list[k];
+      var u = getUser_(users, r.userID) || {};
+      rows.push([r.userID, u.name || '', u.class || '', u.grade || '',
+        r.status === 'Waitlist' ? '候補' : '確認',
+        r.attended === 'Yes' ? '已出席' : '未出席', r.regTime || '']);
+    }
+    if (list.length === 0) rows.push(['（沒有報名者）', '', '', '', '', '', '']);
+    filename = ev.eventID + '_出席名單_' + stamp + '.csv';
+  } else if (type === 'events') {
+    var allEvents = readEvents_();
+    var allRegs = readRegistrations_();
+    rows.push(['活動編號', '名稱', '類別', '地點', '活動開始', '活動結束', '名額', '已確認', '候補', '已出席', '出席率']);
+    for (var m = 0; m < allEvents.length; m++) {
+      var e = allEvents[m];
+      if (e.status !== 'Active') continue;
+      var conf = 0, wait = 0, att = 0;
+      for (var n = 0; n < allRegs.length; n++) {
+        var rr = allRegs[n];
+        if (rr.eventID !== e.eventID || rr.status === 'Cancelled') continue;
+        if (rr.status === 'Waitlist') { wait++; continue; }
+        conf++;
+        if (rr.attended === 'Yes') att++;
+      }
+      var rate = conf > 0 ? Math.round(att / conf * 1000) / 10 : null;
+      rows.push([e.eventID, e.name, e.category, e.location, e.eventStart, e.eventEnd,
+        e.maxQuota > 0 ? e.maxQuota : '不限', conf, wait, att, rate === null ? '—' : rate + '%']);
+    }
+    filename = '活動統計_' + stamp + '.csv';
+  } else {
+    apiFail_('INVALID_PARAM', 'type 只接受 participants 或 events');
+  }
+
+  var csv = toCsv_(rows);
+  return okEnvelope_({
+    filename: filename,
+    mime: 'text/csv;charset=utf-8',
+    rows: Math.max(0, rows.length - 1),
+    bytes: csv.length,
+    csv: csv,
+    generatedAt: now
+  });
 }

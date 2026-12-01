@@ -1,4 +1,4 @@
-/**
+﻿/**
  * =============================================================================
  * 01_Code.gs · 入口与路由
  * -----------------------------------------------------------------------------
@@ -98,6 +98,8 @@ function handleRequest_(params) {
 
       // 3.10（统计）
       case 'getDashboardStats': result = getDashboardStats_(params); break;
+    case 'exportReport': result = exportReport_(params); break;
+    case 'notifyParents': result = notifyParents_(params); break;
 
       // 3.13（健康检查）
       case 'health': result = health_(); break;

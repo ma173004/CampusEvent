@@ -648,3 +648,42 @@ body::before {
   .filter-field .form-select,
   .filter-field .form-control { min-width: 0; width: 100%; }
 }
+
+/* ===== 第 18 節：無障礙（v1.8）===== */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  background: var(--ces-navy, #0f3557);
+  color: #fff;
+  padding: .55rem .9rem;
+  border-radius: 0 0 .5rem 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 0;
+  outline: 3px solid #ffd54a;
+  outline-offset: 2px;
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #1467b3;
+  outline-offset: 2px;
+}
+main#main:focus { outline: none; }
+
+/* 尊重使用者的「減少動態」系統設定 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

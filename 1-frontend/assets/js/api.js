@@ -175,6 +175,16 @@
       });
     },
 
+    // v1.8：匯出 CSV（契約 13.1）— type: 'participants' | 'events'
+    exportReport: function (userID, type, eventID) {
+      return get('exportReport', { userID: userID || '', type: type || 'participants', eventID: eventID || '' });
+    },
+
+    // v1.8：家長通知示範接口（契約 13.2）— channel: 'email' | 'sms' | 'both'
+    notifyParents: function (userID, eventID, channel) {
+      return get('notifyParents', { userID: userID || '', eventID: eventID || '', channel: channel || 'both' });
+    },
+
     // 权限
     getUsers: function (userID) { return get('getUsers', { userID: userID }); },
     updateUserRole: function (userID, targetUserID, role) {

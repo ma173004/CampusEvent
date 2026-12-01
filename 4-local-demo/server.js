@@ -20,7 +20,7 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.7';
+var VERSION = '1.8';
 var TZ = 'Asia/Hong_Kong';
 var PORT = parseInt(process.env.PORT, 10) || 8787;
 var API_PREFIX = '/api';
@@ -1115,8 +1115,153 @@ ACTIONS.markAttendance = function (p) {
   return ok({ eventID: ev.eventID, targetUserID: targetUserID, attended: attended });
 };
 
+/* =============================================================================
+ * 3.10b exportReport（v1.8）— 匯出 CSV（出席名單／活動統計）
+ * =========================================================================== */
+
+function csvCell(v) {
+  var s = v === null || v === undefined ? '' : String(v);
+  if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function toCsv(rows) {
+  return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+}
+
+ACTIONS.exportReport = function (p) {
+  var operator = requireOperator(p.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+  var type = String(p.type == null ? '' : p.type).trim().toLowerCase() || 'participants';
+  var now = nowStr();
+  var stamp = now.slice(0, 10).replace(/-/g, '');
+  var rows = [];
+  var filename = '';
+
+  if (type === 'participants') {
+    var ev = requireEvent(p.eventID);
+    requireHostOrAdmin(operator, ev);
+    var list = DATA.registrations.filter(function (r) {
+      return r.eventID === ev.eventID && r.status !== 'Cancelled';
+    }).sort(sortByRegTime);
+    rows.push(['學號', '姓名', '班別', '年級', '狀態', '出席狀態', '報名時間']);
+    list.forEach(function (r) {
+      var u = getUser(r.userID) || {};
+      rows.push([r.userID, u.name || '', u.class || '', u.grade || '',
+        r.status === 'Waitlist' ? '候補' : '確認',
+        r.attended === 'Yes' ? '已出席' : '未出席', r.regTime || '']);
+    });
+    if (list.length === 0) rows.push(['（沒有報名者）', '', '', '', '', '', '']);
+    filename = ev.eventID + '_出席名單_' + stamp + '.csv';
+  } else if (type === 'events') {
+    rows.push(['活動編號', '名稱', '類別', '地點', '活動開始', '活動結束', '名額', '已確認', '候補', '已出席', '出席率']);
+    DATA.events.filter(function (e) { return e.status === 'Active'; })
+      .sort(function (a, b) { return a.eventStart < b.eventStart ? -1 : 1; })
+      .forEach(function (e) {
+        var regs = DATA.registrations.filter(function (r) {
+          return r.eventID === e.eventID && r.status !== 'Cancelled';
+        });
+        var confirmed = regs.filter(function (r) { return r.status === 'Confirmed'; });
+        var attended = confirmed.filter(function (r) { return r.attended === 'Yes'; });
+        var rate = confirmed.length ? Math.round(attended.length / confirmed.length * 1000) / 10 : null;
+        rows.push([e.eventID, e.name, e.category, e.location, e.eventStart, e.eventEnd,
+          e.maxQuota > 0 ? e.maxQuota : '不限', confirmed.length,
+          regs.length - confirmed.length, attended.length, rate === null ? '—' : rate + '%']);
+      });
+    filename = '活動統計_' + stamp + '.csv';
+  } else {
+    fail('INVALID_PARAM', 'type 只接受 participants 或 events');
+  }
+
+  var csv = toCsv(rows);
+  return ok({
+    filename: filename,
+    mime: 'text/csv;charset=utf-8',
+    rows: Math.max(0, rows.length - 1),
+    bytes: csv.length,
+    csv: csv,
+    generatedAt: now
+  });
+};
+
+/* =============================================================================
+ * 3.10c notifyParents（v1.8）— 家長通知示範接口（只查詢與組裝，不實際發送）
+ * =========================================================================== */
+
+var PARENTS = {
+  S2201: { parentName: '王先生', email: 'parent.s2201@school.edu.hk', phone: '9123 4567' },
+  S2202: { parentName: '李女士', email: 'parent.s2202@school.edu.hk', phone: '9234 5678' },
+  S2203: { parentName: '張先生', email: 'parent.s2203@school.edu.hk', phone: '9345 6789' },
+  S2204: { parentName: '陳女士', email: 'parent.s2204@school.edu.hk', phone: '9456 7890' },
+  S2205: { parentName: '林先生', email: 'parent.s2205@school.edu.hk', phone: '9567 8901' }
+};
+
+function maskPhone(h) {
+  var digits = String(h || '').replace(/\D/g, '');
+  if (digits.length < 4) return '****';
+  return '****' + digits.slice(-4);
+}
+
+ACTIONS.notifyParents = function (p) {
+  var operator = requireOperator(p.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+  var ev = requireEvent(p.eventID);
+  requireHostOrAdmin(operator, ev);
+
+  var channel = String(p.channel == null ? '' : p.channel).trim().toLowerCase() || 'both';
+  if (['email', 'sms', 'both'].indexOf(channel) < 0) {
+    fail('VALIDATION_ERROR', 'channel 只接受 email、sms 或 both');
+  }
+
+  var confirmed = DATA.registrations.filter(function (r) {
+    return r.eventID === ev.eventID && r.status === 'Confirmed';
+  }).sort(sortByRegTime);
+
+  var recipients = confirmed.map(function (r) {
+    var u = getUser(r.userID) || {};
+    var par = PARENTS[r.userID] || { parentName: '（未登記）', email: '', phone: '' };
+    return {
+      userID: r.userID,
+      studentName: u.name || '',
+      parentName: par.parentName,
+      email: channel === 'sms' ? '' : par.email,
+      phone: channel === 'email' ? '' : maskPhone(par.phone),
+      channel: channel
+    };
+  });
+
+  var names = confirmed.map(function (r) { var u = getUser(r.userID); return u ? u.name : r.userID; });
+  var title = '【活動通知】' + ev.name + '（' + ev.eventStart + '）';
+  var body = '貴子女' + (names.length === 1 ? names[0] : '（共 ' + names.length + ' 人）') +
+    '已報名「' + ev.name + '」，活動時間為 ' + ev.eventStart + ' 至 ' + ev.eventEnd +
+    '，地點：' + ev.location + '。如未能出席請於活動前通知負責老師。';
+
+  var sqlStatement = "EXEC sp_get_parent_contacts @EventID = '" + ev.eventID +
+    "', @Channel = '" + channel + "';";
+
+  return ok({
+    mode: 'demo',
+    channel: channel,
+    event: { eventID: ev.eventID, name: ev.name, eventStart: ev.eventStart, eventEnd: ev.eventEnd, location: ev.location },
+    template: { title: title, body: body },
+    recipients: recipients,
+    sql: {
+      dialect: 'T-SQL',
+      procedure: 'sp_get_parent_contacts',
+      statement: sqlStatement,
+      note: '正式環境由學校資料庫以 StudentID JOIN 家長聯絡表取得；本示範用記憶體名單代替。'
+    },
+    log: {
+      table: 'NotificationLog',
+      statement: "INSERT INTO NotificationLog (EventID, UserID, Channel, SentAt, Status) VALUES (...);"
+    },
+    sent: false,
+    note: '示範模式：只查詢與組裝訊息，未實際發送。正式發送由 06_Triggers.gs 或學校通訊閘道處理。'
+  });
+};
+
 /* 3.10 getDashboardStats (GET) */
 ACTIONS.getDashboardStats = function (p) {
+  /* v1.8：與 GAS 同步，統計只限教師／管理員 */
+  requireOperator(p.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
   var events = DATA.events;
   var regs = DATA.registrations;
   var now = nowStr();

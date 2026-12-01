@@ -63,6 +63,22 @@
     return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
 
+  /* v1.8：主頁招呼語依「伺服器時間」的時段變化（早／午／晚）
+     05:00–11:59 早安、12:00–17:59 午安、18:00–04:59 晚安。
+     刻意用 clockDate()（後端時間）而不是瀏覽器時間，理由同 v1.4 的時間單一來源。 */
+  function greetingWord(d) {
+    var h = (d || clockDate()).getHours();
+    if (h >= 5 && h < 12) return '早安';
+    if (h >= 12 && h < 18) return '午安';
+    return '晚安';
+  }
+
+  var GREETING_SUB = {
+    '早安': '新的一天，先看看今天有甚麼活動吧。',
+    '午安': '以下是你的校園活動概況，點擊月曆上的活動可查看詳情。',
+    '晚安': '今天辛苦了，以下是你的校園活動概況。'
+  };
+
   function isNetworkError(code) {
     return code === 'NETWORK_ERROR' || code === 'TIMEOUT' || code === 'BAD_RESPONSE' ||
       String(code || '').indexOf('HTTP_') === 0;
@@ -100,11 +116,11 @@
     var roleEl = document.getElementById('heroRole');
 
     if (greeting) {
-      greeting.innerHTML = '你好，' + esc(user.name) +
+      greeting.innerHTML = greetingWord(clockDate()) + '，' + esc(user.name) +
         ' <span class="role-badge ' + roleClass(user.role) + '">' +
         esc(CES_UI.roleLabel(user.role)) + '</span>';
     }
-    if (sub) sub.textContent = '以下是你的校園活動概況，點擊月曆上的活動可查看詳情。';
+    if (sub) sub.textContent = GREETING_SUB[greetingWord(clockDate())];
     if (dateEl) dateEl.textContent = '今日：' + dateLabel(clockDate());
     if (roleEl) roleEl.textContent = (user.userID || '') + (user.grade ? ' · ' + user.grade : '') +
       (user['class'] ? ' · ' + user['class'] : '');
@@ -128,6 +144,7 @@
       var evData = res[1] || {};
       /* v1.4：用後端的「今天」決定月曆初始月份，避免瀏覽器與伺服器日期不一致時看到錯的月份 */
       if (calData.now) serverNow = String(calData.now);
+      renderHero(); /* v1.8：拿到後端時間後重畫招呼語，確保早／午／晚與後端一致 */
       var heroDate = document.getElementById('heroDate');
       if (heroDate) heroDate.textContent = '今日：' + dateLabel(clockDate());
       CES_UI.loading(calEl, false);

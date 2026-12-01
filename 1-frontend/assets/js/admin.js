@@ -246,6 +246,32 @@
       });
     }
 
+    /* v1.8：匯出 CSV（契約 13.1）與家長通知示範（契約 13.2） */
+    var btnExport = $('btnExportCsv');
+    if (btnExport) {
+      btnExport.addEventListener('click', function () {
+        var sel = $('participantSelect');
+        if (!sel || !sel.value) return;
+        btnExport.disabled = true;
+        API.exportReport(user.userID, 'participants', sel.value).then(function (data) {
+          downloadCsv(data.filename, data.csv);
+          CES_UI.toast('已匯出 ' + (data.rows || 0) + ' 筆資料', 'success');
+          btnExport.disabled = false;
+        }).catch(function (err) {
+          btnExport.disabled = false;
+          showError(err);
+        });
+      });
+    }
+    var btnNotify = $('btnNotifyParents');
+    if (btnNotify) {
+      btnNotify.addEventListener('click', function () {
+        var sel = $('participantSelect');
+        if (!sel || !sel.value) return;
+        showNotifyPreview(sel.value);
+      });
+    }
+
     /* v1.5：點名頁活動篩選（關鍵字 + 狀態） */
     var attKeyword = $('attFilterKeyword');
     if (attKeyword) {
@@ -823,6 +849,7 @@
         }
         renderStatusBadge(null);
         renderQuota(null);
+        setExportButtons(false);
         clearParticipantTables('暫無活動可顯示');
         return;
       }
@@ -833,6 +860,7 @@
         if (hintEl) hintEl.textContent = '請調整關鍵字或狀態篩選';
         renderStatusBadge(null);
         renderQuota(null);
+        setExportButtons(false);
         clearParticipantTables('沒有符合篩選條件的活動');
         return;
       }
@@ -859,6 +887,7 @@
 
       var keep = list.some(function (ev) { return ev.eventID === prev; });
       sel.value = keep ? prev : list[0].eventID;
+      setExportButtons(true);
 
       loadParticipants();
     }
@@ -871,6 +900,7 @@
       participantsEvent = null;
       renderNotice(null);
       renderStatusBadge(null);
+      setExportButtons(false);
     }
 
     function loadParticipants() {
@@ -891,6 +921,65 @@
         if (participantsEventID !== eventID) return;
         showError(err);
         clearParticipantTables('名單載入失敗，請稍後重試');
+      });
+    }
+
+    /* ---------- v1.8：CSV 匯出與家長通知示範 ---------- */
+
+    function setExportButtons(on) {
+      var a = $('btnExportCsv');
+      var b = $('btnNotifyParents');
+      if (a) a.disabled = !on;
+      if (b) b.disabled = !on;
+    }
+
+    function downloadCsv(filename, csv) {
+      /* 加 BOM 讓 Excel 正確辨識 UTF-8 中文 */
+      var blob = new Blob(['\uFEFF' + (csv || '')], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename || 'export.csv';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
+    }
+
+    function showNotifyPreview(eventID) {
+      var modalEl = $('notifyModal');
+      var body = $('notifyBody');
+      if (!modalEl || !body || typeof bootstrap === 'undefined') return;
+
+      body.innerHTML = '<div class="text-muted">載入中…</div>';
+      var modal = new bootstrap.Modal(modalEl);
+      modal.show();
+
+      API.notifyParents(user.userID, eventID, 'both').then(function (data) {
+        var rows = (data.recipients || []).map(function (r) {
+          return '<tr><td>' + esc(r.userID) + '</td><td>' + esc(r.studentName) + '</td><td>' +
+            esc(r.parentName) + '</td><td>' + esc(r.email || '—') + '</td><td>' + esc(r.phone || '—') + '</td></tr>';
+        }).join('');
+
+        body.innerHTML =
+          '<div class="alert alert-warning py-2 small mb-3">' +
+          '<i class="bi bi-info-circle me-1"></i>' + esc(data.note || '示範模式') + '</div>' +
+          '<div class="mb-2"><strong>活動：</strong>' + esc(data.event.name) + '（' +
+          esc(CES_UI.fmtDT(data.event.eventStart)) + '，' + esc(data.event.location) + '）</div>' +
+          '<div class="mb-3"><strong>訊息標題：</strong>' + esc(data.template.title) + '</div>' +
+          '<div class="mb-3"><strong>訊息內容：</strong><div class="border rounded p-2 bg-light small">' +
+          esc(data.template.body) + '</div></div>' +
+          '<div class="mb-2"><strong>收件人（' + (data.recipients || []).length + ' 位家長，渠道 ' + esc(data.channel) + '）</strong></div>' +
+          '<div class="table-responsive"><table class="table table-ces table-sm align-middle">' +
+          '<thead><tr><th scope="col">學號</th><th scope="col">學生</th><th scope="col">家長</th>' +
+          '<th scope="col">Email</th><th scope="col">電話（遮罩）</th></tr></thead><tbody>' +
+          (rows || '<tr><td colspan="5" class="text-center text-muted py-3">沒有已確認的報名者</td></tr>') +
+          '</tbody></table></div>' +
+          '<div class="mb-1"><strong>等價 SQL（正式環境）：</strong></div>' +
+          '<pre class="small bg-dark text-light rounded p-2 mb-2" style="white-space:pre-wrap">' +
+          esc(data.sql.statement + '\n-- ' + data.sql.note) + '</pre>' +
+          '<div class="mb-1"><strong>發送紀錄：</strong><code>' + esc(data.log.statement) + '</code></div>';
+      }).catch(function (err) {
+        body.innerHTML = '<div class="alert alert-danger mb-0">' + esc((err && err.message) || '載入失敗') + '</div>';
       });
     }
 
