@@ -901,3 +901,46 @@ EXEC sp_get_student_profile @StudentNo = '2206';
 5. 前端更新 `1-frontend`（Pages 自動部署）。
 
 - 測試：e2e 151 項（Chrome 與 Edge 各 151/151），其中 #133–151 為 v1.10 測試。
+
+---
+
+## 十六、v1.11 变更（家長名單改讀 Parents 工作表）
+
+> 目的：v1.8 的 `notifyParents` 回傳的家長資料是程式內建的 5 筆合成資料；v1.11 改成**真的從 `Parents` 工作表讀取**，並在 mock 與 GAS 兩邊行為一致。
+
+### 16.1 Parents 工作表（第 5 張表）
+
+| 欄 | 欄名 | 型別 | 說明 |
+| --- | --- | --- | --- |
+| A | `StudentID` | 文字 | 學生學號（如 `S2201`） |
+| B | `ParentName` | 文字 | 家長姓名 |
+| C | `ParentEmail` | 文字 | 家長 Email（選填） |
+| D | `ParentPhone` | 文字 | 家長電話（選填，回傳時遮罩） |
+
+- 由 `setupDatabase()` 自動建立並寫入 5 筆示範資料（S2201–S2205）。
+- 一個學生一位主要家長；同學生多筆時取**最後一筆**。
+
+### 16.2 `notifyParents` 回應新增欄位
+
+| 欄位 | 型別 | 說明 |
+| --- | --- | --- |
+| `source` | 文字 | `"Parents"`（工作表有資料）或 `"fallback"`（工作表為空，改用合成資料） |
+| `parentsCount` | 數字 | 工作表家長筆數 |
+| `note` | 文字 | 會註明「家長資料來源：Parents 工作表（N 筆）」或「合成資料（工作表為空）」 |
+
+其餘欄位（`mode`、`channel`、`event`、`template`、`recipients`、`sql`、`log`、`sent`）不變；`recipients` 仍只含該活動**已確認報名**的學生，電話一律遮罩為 `****1234`。
+
+### 16.3 `Parents` 為空時的行為
+
+- 回 `source: "fallback"`、`parentsCount: 0`。
+- 收件人仍會產生（家長名稱顯示「（未登記）」、Email／電話為空），避免通知流程中斷；前端提示「資料來源：合成資料（Parents 工作表為空）」。
+
+### 16.4 前端顯示
+
+`admin.js` 的通知預覽彈窗在「收件人（N 位家長）」右側顯示「資料來源：Parents 工作表（N 筆）」。
+
+### 16.5 部署與測試
+
+- GAS：重新部署 `01_Code.gs`、`07_Utils.gs`、`08_Notify.gs`，並**重跑 `setupDatabase()`**（會新增 `Parents` 工作表）；`?action=health` 應回 `"1.11"`。
+- mock：`node 4-local-demo/server.js`，health 回 `1.11`；`__dbcheck` 會多一個 `parents` 欄位。
+- 端到端測試：**155 / 155**（新增 4 項，見 07 報告 §2.12）。

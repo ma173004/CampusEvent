@@ -1,5 +1,5 @@
 {
-  "summary": "151/151",
+  "summary": "155/155",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -462,7 +462,7 @@
     {
       "name": "v1.6: 資料庫查不到明文密碼",
       "pass": true,
-      "detail": "{\"users\":8,\"plaintextPasswords\":0,\"hashedUsers\":8,\"sample\":{\"userID\":\"U001\",\"password\":\"\",\"passwordHashLen\":64,\"saltLen\":32}}"
+      "detail": "{\"users\":8,\"parents\":5,\"plaintextPasswords\":0,\"hashedUsers\":8,\"sample\":{\"userID\":\"U001\",\"password\":\"\",\"passwordHashLen\":64,\"saltLen\":32}}"
     },
     {
       "name": "v1.7: API 未同意隱私政策不可登入",
@@ -547,7 +547,7 @@
     {
       "name": "v1.8: 家長通知彈窗顯示收件人與 SQL",
       "pass": true,
-      "detail": "示範模式：只查詢與組裝訊息，未實際發送。正式發送由 06_Triggers.gs"
+      "detail": "示範模式：只查詢與組裝訊息，未實際發送。家長資料來源：Parents 工作表（5"
     },
     {
       "name": "v1.8: 匯出按鈕無 JS 錯誤",
@@ -750,6 +750,29 @@
         "shown": 0,
         "stored": "0"
       }
+    },
+    {
+      "name": "v1.11: Parents 工作表有 5 筆家長資料",
+      "pass": true,
+      "detail": 5
+    },
+    {
+      "name": "v1.11: 家長通知的資料來源為 Parents 工作表",
+      "pass": true,
+      "detail": {
+        "source": "Parents",
+        "parentsCount": 5
+      }
+    },
+    {
+      "name": "v1.11: 收件人只含已確認報名者且家長姓名來自工作表",
+      "pass": true,
+      "detail": "S2201/王先生,S2202/李女士"
+    },
+    {
+      "name": "v1.11: sms 渠道只帶遮罩電話、不帶 Email",
+      "pass": true,
+      "detail": "****4567"
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

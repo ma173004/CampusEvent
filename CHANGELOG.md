@@ -6,7 +6,7 @@
 
 ---
 
-## 一眼看懂：十一個版本
+## 一眼看懂：十二個版本
 
 | 版本 | 主題 | 測試 | 對應提交 |
 | --- | --- | --- | --- |
@@ -27,7 +27,30 @@
 
 ---
 
-## v1.10（最新）— 使用者管理補齊與演示模式
+## v1.11（最新）— 家長名單改成真的讀 Parents 工作表
+
+### 改了什麼
+
+| 檔案 | 改動 |
+| --- | --- |
+| `2-backend/07_Utils.gs` | 新增 `Parents` 工作表（表頭與 5 筆示範資料）、`seedParents_()`、`setupDatabase()` 一併建立；版本 `1.11` |
+| `2-backend/08_Notify.gs` | 改讀 `Parents` 工作表；回應新增 `source`／`parentsCount`、`note` 註明資料來源 |
+| `4-local-demo/server.js` | 同步（`seedParents()`／`readParentsMap()`／`DATA.parents`／`__dbcheck.parents`），版本 `1.11` |
+| `1-frontend/assets/js/admin.js` | 通知預覽彈窗顯示「資料來源：Parents 工作表（N 筆）」 |
+
+### 測試
+
+- 端到端 **155 / 155**（Chrome 158 與 Edge 158 各跑一次），新增 4 項（見 07 報告 §2.12）。
+- 另新增 `3-docs/screenshots/44-error-classification.png`（錯誤分類統計圖），並嵌入 `3-docs/18_错误分类与案例分析.md`。
+
+### 部署
+
+1. GAS：重跑 `setupDatabase()`（新增 `Parents` 表）→ 重新部署 `01_Code.gs`／`07_Utils.gs`／`08_Notify.gs` → health 應回 `"1.11"`。
+2. 前端：更新 `1-frontend`（`admin.js`）。
+3. 本機示範：`node 4-local-demo/server.js` 即可。
+
+---
+## v1.10— 使用者管理補齊與演示模式
 
 **功能**
 
