@@ -1,5 +1,5 @@
 {
-  "summary": "132/132",
+  "summary": "151/151",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -85,7 +85,7 @@
     {
       "name": "admin(T001): 活動表格",
       "pass": true,
-      "detail": "17 列; tabs=[\"活動管理\",\"報名與點名\",\"權限管理\"]"
+      "detail": "23 列; tabs=[\"活動管理\",\"報名與點名\",\"權限管理\"]"
     },
     {
       "name": "admin(T001): 老師隱藏權限管理 Tab",
@@ -103,12 +103,12 @@
     {
       "name": "admin(T001): 報名與點名 Tab",
       "pass": true,
-      "detail": "clicked:報名與點名 列=17 出席按鈕=0"
+      "detail": "clicked:報名與點名 列=23 出席按鈕=0"
     },
     {
       "name": "admin(U001): 權限管理 Tab",
       "pass": true,
-      "detail": "24 用戶列, 下拉=8"
+      "detail": "30 用戶列, 下拉=8"
     },
     {
       "name": "admin(U001): 無 JS 錯誤",
@@ -181,7 +181,7 @@
     {
       "name": "v1.1 後台: 已開始活動可點名",
       "pass": true,
-      "detail": "按鈕=5 名單列=25 提示=必須參加：此活動已自動為合資格學生報名，請於活動開始後為出席者點名。"
+      "detail": "按鈕=5 名單列=31 提示=必須參加：此活動已自動為合資格學生報名，請於活動開始後為出席者點名。"
     },
     {
       "name": "v1.1 後台: 無 JS 錯誤",
@@ -457,7 +457,7 @@
     {
       "name": "v1.6: 正確密碼可登入且回應不含密碼欄位",
       "pass": true,
-      "detail": "userID,name,role,email,class,club,grade,isOfficer"
+      "detail": "userID,name,role,email,class,club,grade,isOfficer,status"
     },
     {
       "name": "v1.6: 資料庫查不到明文密碼",
@@ -635,6 +635,121 @@
     {
       "name": "v1.9: 帳號管理無 JS 錯誤",
       "pass": true
+    },
+    {
+      "name": "v1.10: 使用者表有狀態欄（9 欄）",
+      "pass": true,
+      "detail": "使用者編號,姓名,角色,Email,班級,年級,學會,狀態,操作"
+    },
+    {
+      "name": "v1.10: 預設使用者狀態為啟用中",
+      "pass": true,
+      "detail": {
+        "activeRows": 8
+      }
+    },
+    {
+      "name": "v1.10: 自己那一列沒有停用／刪除按鈕",
+      "pass": true,
+      "detail": [
+        "reset"
+      ]
+    },
+    {
+      "name": "v1.10: 演示模式預設關閉（無示範標記）",
+      "pass": true,
+      "detail": {
+        "bodyMode": false,
+        "shown": 0,
+        "banner": false
+      }
+    },
+    {
+      "name": "v1.10: 開啟演示模式後出現「示範」標記與橫幅",
+      "pass": true,
+      "detail": {
+        "bodyMode": true,
+        "badges": 5,
+        "shown": 1,
+        "banner": true,
+        "stored": "1"
+      }
+    },
+    {
+      "name": "v1.10: 原理說明彈窗列出示範與正式做法",
+      "pass": true,
+      "detail": {
+        "open": true
+      }
+    },
+    {
+      "name": "v1.10: 批次匯入 2 位新生並顯示初始密碼",
+      "pass": true,
+      "detail": "[[\"S2207\",\"李美玲\",\"5B\",\"S5\",\"pw20100702\"],[\"S2208\",\"陳志強\",\"4A\",\"S4\",\"pw20110125\"]]"
+    },
+    {
+      "name": "v1.10: 初始密碼格式為 pw＋生日",
+      "pass": true,
+      "detail": "pw20100702"
+    },
+    {
+      "name": "v1.10: 批次匯入錯誤輸入回報錯誤清單",
+      "pass": true,
+      "detail": 2
+    },
+    {
+      "name": "v1.10: 不能停用自己",
+      "pass": true,
+      "detail": "不能修改自己的帳號狀態"
+    },
+    {
+      "name": "v1.10: API 可停用帳號",
+      "pass": true,
+      "detail": "已停用：該帳號無法登入，但既有報名與出席紀錄保留。"
+    },
+    {
+      "name": "v1.10: 停用後無法登入（ACCOUNT_DISABLED）",
+      "pass": true,
+      "detail": "此帳號已被停用，請聯絡管理員"
+    },
+    {
+      "name": "v1.10: 停用後名單顯示「已停用」徽章與啟用按鈕",
+      "pass": true,
+      "detail": "已停用"
+    },
+    {
+      "name": "v1.10: 啟用後可恢復登入",
+      "pass": true,
+      "detail": "林小強"
+    },
+    {
+      "name": "v1.10: API 可軟刪除帳號",
+      "pass": true,
+      "detail": "已刪除（軟刪除）：無法登入、也不顯示在一般名單；報名與出席紀錄保留供統計與稽核。"
+    },
+    {
+      "name": "v1.10: 刪除後無法登入且訊息區分刪除",
+      "pass": true,
+      "detail": "此帳號已刪除，請聯絡管理員"
+    },
+    {
+      "name": "v1.10: 刪除後名單顯示「已刪除」",
+      "pass": true,
+      "detail": "{\"cell\":\"已刪除\",\"btns\":0}"
+    },
+    {
+      "name": "v1.10: 最後一位管理員不可停用（含不能改自己）",
+      "pass": true,
+      "detail": "不能修改自己的帳號狀態"
+    },
+    {
+      "name": "v1.10: 關閉演示模式後標記消失",
+      "pass": true,
+      "detail": {
+        "bodyMode": false,
+        "shown": 0,
+        "stored": "0"
+      }
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

@@ -818,5 +818,86 @@ EXEC sp_get_student_profile @StudentNo = '2206';
 ### 14.5 部署與測試
 
 - 重新部署 GAS（不必重跑 `setupDatabase()`；Users 表欄位不變）。
-- `?action=health` 應回 `{"version":"1.9"}`。
-- e2e：132 項（Chrome 與 Edge 各 132/132），其中 #120–132 為 v1.9 測試。
+- `?action=health` 應回 `{"version":"1.10"}`。
+- e2e：151 項（Chrome 與 Edge 各 151/151），其中 #133–151 為 v1.10 測試。
+
+---
+
+## 十五、v1.10 变更
+
+> v1.10 是「使用者管理補齊」：新增**停用／啟用**、**軟刪除**、**批次匯入新生**，並在管理員介面加入**演示模式**。
+> 需要重新部署 GAS；`Users` 表頭多一欄 `Status`（讀取時自動補上，不必重跑 `setupDatabase()`）。
+
+### 15.1 `setUserStatus`（停用／啟用帳號）
+
+- 權限：`Admin`
+- 參數：`userID`（操作者）、`targetUserID`、`status` = `Active` | `Disabled`
+- 回應：`{ userID, status, note }`
+- 錯誤：
+  - `VALIDATION_ERROR`「不能修改自己的帳號狀態」（不能停用自己）
+  - `VALIDATION_ERROR`「系統至少要保留一位啟用中的管理員」（最後一位 Admin 不可停用）
+  - `VALIDATION_ERROR`「已刪除的帳號不可再變更狀態」
+- 停用後 `login` 回 `ACCOUNT_DISABLED`「此帳號已被停用，請聯絡管理員」；報名與出席紀錄保留。
+
+### 15.2 `deleteUser`（軟刪除帳號）
+
+- 權限：`Admin`
+- 參數：`userID`、`targetUserID`
+- 回應：`{ userID, status: 'Deleted', note }`
+- 規則：
+  - 不能刪自己（`VALIDATION_ERROR`）
+  - 已刪除 → `ALREADY_DELETED`
+  - 最後一位 Admin 不可刪
+  - 老師仍有「啟用中」活動 → `VALIDATION_ERROR`「此老師仍有 N 個啟用中的活動，請先改派負責老師」
+- 軟刪除：列仍在 `Users`（供統計與稽核），名單隱藏、登入被拒且訊息為「此帳號已刪除，請聯絡管理員」。
+
+### 15.3 `importStudents`（批次匯入新生）
+
+- 權限：`Admin`
+- 參數：`userID`、`source` = `sql` | `csv`、`text`（每行一個學生編號，或 `studentNo,role`；以換行或 `;` 分隔；上限 50 筆）
+- 回應：
+  ```json
+  {
+    "source": "sql",
+    "total": 2,
+    "created": [{ "userID": "S2207", "name": "李美玲", "role": "Student", "class": "5B", "grade": "S5", "initialPassword": "pw20100702" }],
+    "skipped": [],
+    "errors": [],
+    "note": "…",
+    "sql": { "statement": "EXEC sp_get_student_profile @StudentNo IN (<每個編號>);" }
+  }
+  ```
+- 規則：4 位數字驗證；重複帳號 → `skipped`；學校查無 → `errors`；初始密碼 `pw+生日`（只顯示一次）。
+
+### 15.4 `Users` 第 12 欄 `Status`
+
+| 值 | 意義 | 登入 | 名單顯示 |
+| --- | --- | --- | --- |
+| `Active` | 啟用中（預設、舊資料視為此值） | ✅ | 顯示 |
+| `Disabled` | 已停用 | ❌ `ACCOUNT_DISABLED` | 顯示（灰徽章） |
+| `Deleted` | 已軟刪除 | ❌「此帳號已刪除」 | 隱藏（只留統計） |
+
+### 15.5 新錯誤碼
+
+| 錯誤碼 | 觸發情境 |
+| --- | --- |
+| `ACCOUNT_DISABLED` | 帳號 `Status='Disabled'` 時登入 |
+| `ALREADY_DELETED` | 重複刪除同一帳號 |
+
+### 15.6 演示模式（UI 規範）
+
+- 開關：管理員介面 `#demoModeToggle`；狀態存 `localStorage('ces_demo_mode')`，預設關閉。
+- 開啟後：`document.body` 加 `demo-mode` class、`#demoBanner` 顯示橙色橫幅、`.demo-only` 元素顯示「示範」徽章。
+- 需要標記「示範」的功能：學校 SQL 查詢（新增用戶／批次匯入）、重設密碼的示範驗證碼、家長通知（`notifyParents`，`sent:false`）。
+- 不標記（真實功能）：停用／啟用、軟刪除、CSV 匯出、活動管理、報名與點名。
+- 「原理說明」`#demoInfoModal`：逐條對照「示範做法／正式做法」。
+
+### 15.7 部署
+
+1. 重新貼上 `2-backend` 9 個 `.gs`（至少 `01_Code`／`02_Auth`／`07_Utils`／`09_Account`）。
+2. 「管理部署」→ 新版本 → 部署。
+3. `?action=health` 應回 `"1.10"`。
+4. **不必**重跑 `setupDatabase()`：`Users` 表頭會自動補 `Status` 欄。
+5. 前端更新 `1-frontend`（Pages 自動部署）。
+
+- 測試：e2e 151 項（Chrome 與 Edge 各 151/151），其中 #133–151 為 v1.10 測試。
