@@ -26,7 +26,7 @@ var CONFIG = {
   //  B. 独立脚本 → 把试算表 ID 填进来（URL 中 /d/ 与 /edit 之间那一串）。
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Hong_Kong',
-  VERSION: '1.9',
+  VERSION: '1.10',
   SHEET_USERS: 'Users',
   SHEET_EVENTS: 'Events',
   SHEET_REGISTRATIONS: 'Registrations',
@@ -37,7 +37,7 @@ var CONFIG = {
 var SHEET_HEADERS = {
   // v1.6：新增 PasswordHash / Salt（放最後，舊表可由表頭自動修復補上；Password 欄保留供遷移）
   Users: ['UserID', 'Name', 'Role', 'Password', 'Email', 'Class', 'Club', 'Grade', 'IsOfficer',
-    'PasswordHash', 'Salt'],
+    'PasswordHash', 'Salt', 'Status'],
   Events: ['EventID', 'Name', 'Category', 'Location', 'RegStart', 'RegEnd', 'EventStart',
     'EventEnd', 'EligibleClasses', 'EligibleClubs', 'EligibleGrades', 'RequireOfficer',
     'MaxQuota', 'HostID', 'Description', 'Status', 'CreatedAt', 'IsMandatory'],
@@ -541,7 +541,8 @@ function readUsers_() {
       class: cellText_(o.Class),
       club: cellText_(o.Club),
       grade: cellText_(o.Grade),
-      isOfficer: cellBool_(o.IsOfficer)
+      isOfficer: cellBool_(o.IsOfficer),
+      status: cellText_(o.Status) || 'Active'
     });
   }
   return out;
@@ -611,7 +612,7 @@ function userRow_(u) {
     UserID: u.userID, Name: u.name, Role: u.role, Password: u.password || '',
     Email: u.email, Class: u.class, Club: u.club, Grade: u.grade,
     IsOfficer: u.isOfficer ? 'TRUE' : 'FALSE',
-    PasswordHash: u.passwordHash || '', Salt: u.salt || ''
+    PasswordHash: u.passwordHash || '', Salt: u.salt || '', Status: u.status || 'Active'
   };
 }
 
@@ -680,7 +681,7 @@ function getEventById_(events, eventID) {
 function userPublic_(u) {
   return {
     userID: u.userID, name: u.name, role: u.role, email: u.email,
-    class: u.class, club: u.club, grade: u.grade, isOfficer: !!u.isOfficer
+    class: u.class, club: u.club, grade: u.grade, isOfficer: !!u.isOfficer, status: u.status || 'Active'
   };
 }
 
@@ -762,7 +763,7 @@ function seedUsers_() {
 function seedUserRow_(userID, name, role, plainPassword, email, cls, club, grade, isOfficer) {
   var salt = generateSalt_();
   return [userID, name, role, '', email, cls, club, grade, isOfficer ? 'TRUE' : 'FALSE',
-    hashPassword_(plainPassword, salt), salt];
+    hashPassword_(plainPassword, salt), salt, 'Active'];
 }
 
 /** 契约 5.3 活动（CreatedAt 均 2026-10-01 09:00、Status=Active，Description 契约未给定故留空）

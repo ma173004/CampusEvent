@@ -53,12 +53,26 @@ function login_(params) {
 
   clearLoginFailures_(userID);
 
+  // v1.10：停用／刪除的帳號不可登入（即使密碼正確）
+  if (user.status && user.status !== 'Active') {
+    apiFail_('ACCOUNT_DISABLED', user.status === 'Deleted'
+      ? '此帳號已刪除，請聯絡管理員'
+      : '此帳號已被停用，請聯絡管理員');
+  }
+
+  // v1.10：停用／刪除的帳號不可登入（即使密碼正確）
+  if (user.status && user.status !== 'Active') {
+    apiFail_('ACCOUNT_DISABLED', user.status === 'Deleted'
+      ? '此帳號已刪除，請聯絡管理員'
+      : '此帳號已被停用，請聯絡管理員');
+  }
+
   // v1.6：舊明文密碼登入成功 → 立即升級為雜湊（對使用者無感）
   if (!user.passwordHash && user.password) {
     var salt = generateSalt_();
     var upgraded = userRow_({
       userID: user.userID, name: user.name, role: user.role, email: user.email,
-      class: user.class, club: user.club, grade: user.grade, isOfficer: user.isOfficer,
+      class: user.class, club: user.club, grade: user.grade, isOfficer: user.isOfficer, status: user.status,
       password: '', passwordHash: hashPassword_(password, salt), salt: salt
     });
     upgraded._row = user._row;

@@ -20,7 +20,7 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.9';
+var VERSION = '1.10';
 
 /* -----------------------------------------------------------------------------
  * v1.9（帳號管理示範）用的「學校 SQL」假資料與驗證碼快取
@@ -262,6 +262,7 @@ function createSeedData() {
 
   // v1.6：種子帳號的明文只在啟動瞬間用來計算雜湊，資料層不保留（與 GAS seedUserRow_ 行為一致）
   users.forEach(function (u) {
+    u.status = 'Active';
     if (!u.password) return;
     migratePassword(u, u.password);
   });
@@ -375,7 +376,8 @@ function getUser(userID) {
 function userPublic(u) {
   return {
     userID: u.userID, name: u.name, role: u.role, email: u.email,
-    class: u.class, club: u.club, grade: u.grade, isOfficer: !!u.isOfficer
+    class: u.class, club: u.club, grade: u.grade, isOfficer: !!u.isOfficer,
+    status: u.status || 'Active'
   };
 }
 
@@ -665,6 +667,12 @@ ACTIONS.login = function (p) {
                : { attempts: f.attempts });
   }
   clearLoginFailures(userID);
+
+  // v1.10：停用／刪除的帳號不可登入（即使密碼正確）
+  if (u.status && u.status !== 'Active') {
+    fail('ACCOUNT_DISABLED', u.status === 'Deleted' ? '此帳號已刪除，請聯絡管理員' : '此帳號已被停用，請聯絡管理員');
+  }
+
   return ok({ user: userPublic(u), now: nowStr() });
 };
 
@@ -1481,7 +1489,8 @@ ACTIONS.createUser = function (p) {
     grade: school.grade,
     isOfficer: !!p.isOfficer,
     passwordHash: hashPassword(defaultPassword, salt),
-    salt: salt
+    salt: salt,
+    status: 'Active'
   };
   DATA.users.push(newUser);
 
@@ -1503,7 +1512,130 @@ ACTIONS.createUser = function (p) {
   });
 };
 
-/* requestPasswordReset (GET) —— Admin 或本人；示範模式直接回傳驗證碼 */
+﻿/* setUserStatus (POST) —— 仅 Admin：啟用／停用帳號（軟停用） */
+ACTIONS.setUserStatus = function (p) {
+  requireOperator(p.userID, ['Admin'], '未授權的操作（只限管理員）');
+  var targetID = String(p.targetUserID == null ? '' : p.targetUserID).trim();
+  if (!targetID) fail('INVALID_PARAM', '缺少參數：targetUserID');
+  var status = String(p.status == null ? '' : p.status).trim();
+  if (status !== 'Active' && status !== 'Disabled') fail('VALIDATION_ERROR', 'status 必須為 Active 或 Disabled');
+
+  var target = getUser(targetID);
+  if (!target) fail('NOT_FOUND', '使用者不存在');
+  if (target.userID.toUpperCase() === String(p.userID == null ? '' : p.userID).trim().toUpperCase()) {
+    fail('VALIDATION_ERROR', '不能修改自己的帳號狀態');
+  }
+  if ((target.status || 'Active') === 'Deleted') fail('VALIDATION_ERROR', '已刪除的帳號不能改狀態');
+  if (target.role === 'Admin' && status === 'Disabled' &&
+      DATA.users.filter(function (u) { return u.role === 'Admin' && (u.status || 'Active') === 'Active'; }).length <= 1) {
+    fail('VALIDATION_ERROR', '至少需要保留一位啟用中的管理員');
+  }
+
+  target.status = status;
+  return ok({
+    userID: target.userID,
+    status: status,
+    note: status === 'Disabled'
+      ? '已停用：該帳號無法登入，但既有報名與出席紀錄保留。'
+      : '已啟用：該帳號可以重新登入。',
+    sql: { update: "UPDATE Users SET Status = '" + status + "' WHERE UserID = '" + target.userID + "';" }
+  });
+};
+
+/* deleteUser (POST) —— 仅 Admin：軟刪除（Status = Deleted） */
+ACTIONS.deleteUser = function (p) {
+  requireOperator(p.userID, ['Admin'], '未授權的操作（只限管理員）');
+  var targetID = String(p.targetUserID == null ? '' : p.targetUserID).trim();
+  if (!targetID) fail('INVALID_PARAM', '缺少參數：targetUserID');
+
+  var target = getUser(targetID);
+  if (!target) fail('NOT_FOUND', '使用者不存在');
+  if (target.userID.toUpperCase() === String(p.userID == null ? '' : p.userID).trim().toUpperCase()) {
+    fail('VALIDATION_ERROR', '不能刪除自己的帳號');
+  }
+  if ((target.status || 'Active') === 'Deleted') fail('ALREADY_DELETED', '此帳號已經刪除');
+  if (target.role === 'Admin' &&
+      DATA.users.filter(function (u) { return u.role === 'Admin' && (u.status || 'Active') === 'Active'; }).length <= 1) {
+    fail('VALIDATION_ERROR', '至少需要保留一位啟用中的管理員');
+  }
+  if (target.role === 'Teacher') {
+    var hosted = DATA.events.filter(function (e) { return e.hostID === target.userID && e.status === 'Active'; }).length;
+    if (hosted > 0) fail('VALIDATION_ERROR', '此老師仍有 ' + hosted + ' 個啟用中的活動，請先轉交或取消活動再刪除帳號');
+  }
+
+  target.status = 'Deleted';
+  return ok({
+    userID: target.userID,
+    status: 'Deleted',
+    note: '已刪除（軟刪除）：無法登入、也不顯示在一般名單；報名與出席紀錄保留供統計與稽核。',
+    sql: { update: "UPDATE Users SET Status = 'Deleted' WHERE UserID = '" + target.userID + "';" }
+  });
+};
+
+/* importStudents (POST) —— 仅 Admin：批次匯入新生（逐筆向學校資料庫核對） */
+ACTIONS.importStudents = function (p) {
+  requireOperator(p.userID, ['Admin'], '未授權的操作（只限管理員）');
+  var source = String(p.source == null ? 'sql' : p.source).trim() || 'sql';
+  if (source !== 'sql' && source !== 'csv') fail('VALIDATION_ERROR', 'source 必須為 sql 或 csv');
+
+  var text = String(p.text == null ? '' : p.text);
+  if (!text.trim()) fail('INVALID_PARAM', '缺少參數：text（每行一個學生編號）');
+
+  var lines = text.split(/[\r\n;]+/);
+  var seen = {};
+  var created = [];
+  var skipped = [];
+  var errors = [];
+
+  for (var i = 0; i < lines.length; i++) {
+    var raw = lines[i].trim();
+    if (!raw) continue;
+    var parts = raw.split(',');
+    var no = parts[0].trim().replace(/^[Ss]/, '');
+    var role = parts.length > 1 && parts[1].trim() ? parts[1].trim() : 'Student';
+
+    if (created.length >= 50) { skipped.push({ studentNo: no, reason: '超過單次 50 筆上限' }); continue; }
+    if (!/^[0-9]{4}$/.test(no)) { errors.push({ studentNo: no, message: '學生編號格式應為 4 位數字' }); continue; }
+    if (seen[no]) { skipped.push({ studentNo: no, reason: '輸入重複' }); continue; }
+    seen[no] = true;
+    if (['Student', 'Teacher', 'Admin'].indexOf(role) === -1) {
+      errors.push({ studentNo: no, message: 'role 必須為 Student / Teacher / Admin' }); continue;
+    }
+
+    var userID = 'S' + no;
+    if (getUser(userID)) { skipped.push({ studentNo: no, reason: '帳號已存在（' + userID + '）' }); continue; }
+
+    var school = schoolStudent(no);
+    if (!school) { errors.push({ studentNo: no, message: '學校資料庫查無此學生編號' }); continue; }
+
+    var initialPassword = defaultPasswordFromBirthday(school.birthday);
+    var salt = generateSalt();
+    DATA.users.push({
+      userID: userID, name: school.name, role: role, password: '',
+      email: school.email, class: school.className, club: '', grade: school.grade,
+      isOfficer: false, passwordHash: hashPassword(initialPassword, salt), salt: salt,
+      status: 'Active'
+    });
+    created.push({
+      userID: userID, name: school.name, role: role,
+      class: school.className, grade: school.grade, initialPassword: initialPassword
+    });
+  }
+
+  return ok({
+    source: source,
+    total: created.length + skipped.length + errors.length,
+    created: created, skipped: skipped, errors: errors,
+    note: '初始密碼為 pw＋生日（8 碼），只在本表顯示一次；請匯出後分發，並提醒學生首次登入後自行更改。',
+    sql: {
+      statement: source === 'sql'
+        ? 'EXEC sp_get_student_profile @StudentNo IN (<每個編號>);'
+        : '（CSV 模式：資料由使用者貼上，仍逐筆向學校資料庫核對姓名與班別）'
+    }
+  });
+};
+
+﻿/* requestPasswordReset (GET) —— Admin 或本人；示範模式直接回傳驗證碼 */
 ACTIONS.requestPasswordReset = function (p) {
   var targetID = String(p.userID == null ? '' : p.userID).trim();
   if (!targetID) fail('INVALID_PARAM', '缺少參數：userID');

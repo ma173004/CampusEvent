@@ -13,12 +13,38 @@
   <a class="skip-link" href="#main">跳至主要內容</a>
   <div id="ces-nav"></div>
 
+  <!-- v1.10：演示模式橫幅（管理員開啟後顯示，狀態記在 localStorage） -->
+  <div id="demoBanner" class="demo-banner d-none" role="status">
+    <i class="bi bi-mortarboard-fill demo-banner-icon"></i>
+    <span class="demo-banner-text">
+      <strong>演示模式已開啟</strong>：介面上標有「示範」的功能，使用<strong>模擬資料或假調用</strong>（學校 SQL、Email 驗證碼、家長通知）。
+      正式環境會換成真實連接，功能與資料表結構不變。
+    </span>
+    <button type="button" class="btn btn-sm btn-light ms-auto" id="demoBannerInfo">
+      <i class="bi bi-question-circle me-1"></i>原理說明
+    </button>
+    <button type="button" class="btn-close ms-2" aria-label="關閉提示" id="demoBannerClose"></button>
+  </div>
+
   <main class="ces-page container-xxl" id="main" tabindex="-1">
     <!-- 頁首 -->
     <section class="ces-hero">
       <h1><i class="bi bi-sliders me-2"></i>教師 / 管理員後台</h1>
       <p id="adminRoleHint">老師只能管理自己負責的活動，管理員可管理全部。</p>
     </section>
+
+    <!-- v1.10：演示模式開關（只影響畫面標記，不影響任何資料） -->
+    <div class="demo-switch-bar" id="demoSwitchBar">
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="demoModeToggle"
+          aria-describedby="demoModeHelp">
+        <label class="form-check-label" for="demoModeToggle">演示模式</label>
+      </div>
+      <span class="muted small" id="demoModeHelp">開啟後會標記哪些功能是「示範」，並可按「原理說明」看正式做法。</span>
+      <button type="button" class="btn btn-ces-ghost btn-sm ms-auto" id="demoInfoBtn">
+        <i class="bi bi-info-circle me-1"></i>原理說明
+      </button>
+    </div>
 
     <!-- 分頁 -->
     <ul class="nav nav-tabs mb-3" id="adminTabs" role="tablist">
@@ -118,6 +144,7 @@
               <button type="button" class="btn btn-sm btn-ces-primary" id="btnNotifyParents" disabled>
                 <i class="bi bi-send me-1"></i>通知家長（示範）
               </button>
+              <span class="demo-badge demo-only">示範</span>
             </span>
           </div>
           <div id="participantQuota" class="mb-1"></div>
@@ -182,6 +209,10 @@
               <button type="button" class="btn btn-ces-primary btn-sm" id="btnCreateUser">
                 <i class="bi bi-person-plus me-1"></i>新增用戶
               </button>
+              <button type="button" class="btn btn-ces-ghost btn-sm" id="btnImportStudents">
+                <i class="bi bi-upload me-1"></i>批次匯入新生
+                <span class="demo-badge demo-only">示範</span>
+              </button>
               <span class="muted small">變更角色前會再次確認，且不能修改自己</span>
             </span>
           </div>
@@ -196,11 +227,12 @@
                   <th scope="col">班級</th>
                   <th scope="col">年級</th>
                   <th scope="col">學會</th>
+                  <th scope="col">狀態</th>
                   <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody id="userTableBody">
-                <tr><td colspan="8" class="text-center text-muted py-4">載入中…</td></tr>
+                <tr><td colspan="9" class="text-center text-muted py-4">載入中…</td></tr>
               </tbody>
             </table>
           </div>
@@ -382,6 +414,8 @@
               <i class="bi bi-database me-1"></i>
               姓名、班別、年級與 Email 一律以<strong>學校資料庫</strong>為準，不信任前端輸入；
               初始帳號為 <code>S＋學生編號</code>，初始密碼為 <code>pw＋生日 8 碼</code>。
+              <span class="demo-badge demo-only">示範</span>
+              <div class="mt-1 muted">正式環境：<code>EXEC sp_get_student_profile @StudentNo = '2206';</code></div>
             </div>
             <div class="row g-3">
               <div class="col-md-4">
@@ -431,7 +465,7 @@
               驗證碼 10 分鐘內有效、最多可錯 5 次。
             </div>
             <div class="mb-3">
-              <div class="form-text mb-1">示範驗證碼</div>
+              <div class="form-text mb-1">示範驗證碼 <span class="demo-badge demo-only">示範</span></div>
               <code class="fs-5" id="rpDemoCode">—</code>
             </div>
             <div class="row g-3">
@@ -459,6 +493,117 @@
             <button type="submit" class="btn btn-ces-primary" id="rpSubmit">確認重設</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== v1.10：批次匯入新生（學校 SQL / CSV 貼上） ===== -->
+  <div class="modal fade" id="importStudentsModal" tabindex="-1" aria-labelledby="importStudentsModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="importStudentsModalTitle"><i class="bi bi-upload me-1"></i>批次匯入新生</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+        </div>
+        <form id="importStudentsForm" novalidate>
+          <div class="modal-body">
+            <div class="alert alert-info small">
+              每行一位學生，可寫 <code>2206</code> 或 <code>2206,Student</code>（第二欄為角色，預設 Student）。
+              系統會逐筆向<strong>學校資料庫</strong>核對姓名、班別、年級與 Email，再建立帳號。
+              <span class="demo-badge demo-only">示範</span>
+            </div>
+            <div class="row g-3">
+              <div class="col-sm-4">
+                <label class="form-label d-block">來源</label>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="importSource" id="impSrcSql" value="sql" checked>
+                  <label class="form-check-label" for="impSrcSql">學校 SQL 批次查詢</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="importSource" id="impSrcCsv" value="csv">
+                  <label class="form-check-label" for="impSrcCsv">CSV 貼上</label>
+                </div>
+              </div>
+              <div class="col-sm-8">
+                <label class="form-label" for="impText">學生編號清單 <span class="text-danger">*</span></label>
+                <textarea class="form-control font-monospace" id="impText" rows="6"
+                  placeholder="2206&#10;2207&#10;2208,Student"></textarea>
+                <div class="form-text">單次上限 50 筆；空白行會自動忽略。</div>
+              </div>
+            </div>
+            <div id="impError" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+            <div id="impResult" class="mt-3 d-none"></div>
+          </div>
+          <div class="modal-footer">
+            <span class="muted small me-auto">初始密碼只顯示一次，請複製後分發</span>
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+            <button type="submit" class="btn btn-ces-primary" id="impSubmit">開始匯入</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== v1.10：演示模式原理說明 ===== -->
+  <div class="modal fade" id="demoInfoModal" tabindex="-1" aria-labelledby="demoInfoModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="demoInfoModalTitle"><i class="bi bi-mortarboard me-1"></i>演示模式：哪些是示範、原理是什麼</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-3">
+            本專案在學校環境中只取得「Google 帳號 + 試算表」，沒有學校資料庫與 eClass 的存取權。
+            以下功能因此以<strong>同樣的資料形狀</strong>做示範：介面、API 契約、資料表欄位都與正式版相同，
+            只把「真實外部系統」換成模擬資料，<strong>正式環境只需替換那一個函式</strong>。
+          </p>
+          <div class="table-responsive">
+            <table class="table table-ces align-middle">
+              <thead>
+                <tr><th scope="col">功能</th><th scope="col">示範做法</th><th scope="col">正式做法（原理）</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>新增用戶／批次匯入</td>
+                  <td>內建 3 位模擬學生（2206–2208），回傳欄位與正式相同</td>
+                  <td><code>EXEC sp_get_student_profile @StudentNo</code> 或批次查詢學校資料庫，只取姓名／班別／年級／Email</td>
+                </tr>
+                <tr>
+                  <td>重設密碼驗證碼</td>
+                  <td>驗證碼直接顯示在彈窗（不寄信）</td>
+                  <td>以 GAS <code>MailApp</code>（或學校 SMTP）寄到學校 Email；畫面只顯示遮罩信箱</td>
+                </tr>
+                <tr>
+                  <td>初始密碼 pw＋生日</td>
+                  <td>由示範生日推導，只顯示一次</td>
+                  <td>學校派發一次性密碼，首次登入強制修改；生日不落庫</td>
+                </tr>
+                <tr>
+                  <td>家長通知（Email／SMS）</td>
+                  <td>只組裝訊息與收件人，回傳 <code>sent:false</code></td>
+                  <td>經 eClass／SMS 閘道發送，寫入 <code>NotificationLog</code></td>
+                </tr>
+                <tr>
+                  <td>停用／刪除帳號</td>
+                  <td colspan="2" class="text-success">真實功能：會實際修改資料列（軟刪除，保留稽核紀錄）</td>
+                </tr>
+                <tr>
+                  <td>匯出 CSV</td>
+                  <td colspan="2" class="text-success">真實功能：由目前名單即時產生檔案下載</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="alert alert-secondary small mb-0">
+            <i class="bi bi-shield-lock me-1"></i>
+            安全：所有 API 仍在<strong>後端</strong>重新檢查角色；示範資料不會寫入學校系統；
+            密碼存加鹽 SHA-256，管理員也看不到明文。
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ces-primary" data-bs-dismiss="modal">明白</button>
+        </div>
       </div>
     </div>
   </div>

@@ -76,6 +76,31 @@
     return isFinite(n) ? n : 0;
   }
 
+  /** v1.10：initAdmin 內的函式透過這兩個代理提供給 IIFE 層級使用 */
+  var refreshUsers = null;
+  var openResetPassword = null;
+
+  /** 顯示／隱藏元素（v1.10：提到 IIFE 層級，帳號管理與演示模式共用） */
+  function setHidden(id, hidden) {
+    var el = $(id);
+    if (!el) return;
+    el.classList.toggle('d-none', hidden !== false);
+  }
+
+  function showModalError(id, message) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('d-none');
+  }
+
+  /** 取得（或建立）Bootstrap Modal 實例；初始化順序不安全的地方一律用它（v1.9） */
+  function getModal(id) {
+    var el = $(id);
+    if (!el || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+    return bootstrap.Modal.getOrCreateInstance(el);
+  }
+
   /* ---------- 1b. v1.1 資格白名單與多選 chips（契約 7.2 / 7.9） ---------- */
   var CLASS_OPTIONS = ['1A', '1B', '1C', '1D', '2A', '2B', '2C', '2D', '3A', '3B', '3C', '3D',
     '4A', '4B', '4C', '4D', '5A', '5B', '5C', '5D', '6A', '6B', '6C', '6D'];
@@ -304,10 +329,16 @@
     if (userTableBody) {
       if (isAdmin) {
         userTableBody.addEventListener('change', onRoleChange);
-        userTableBody.addEventListener('click', onResetPasswordClick);
+        userTableBody.addEventListener('click', onUserActionClick);
       }
     }
-    if (isAdmin) initAccountTools();
+    if (isAdmin) {
+      refreshUsers = loadUsers;
+      openResetPassword = onResetPasswordClick;
+      initAccountTools();
+      initImportTools();
+      initDemoMode();
+    }
 
     /* ---- 3.3 載入資料 ---- */
     loadEvents();
@@ -1124,29 +1155,57 @@
     function loadUsers() {
       var tbody = $('userTableBody');
       if (!tbody || !isAdmin) return;
-      tbody.innerHTML = loadingRow(8);
+      tbody.innerHTML = loadingRow(9);
 
       API.getUsers(user.userID).then(function (data) {
         var users = (data && data.users) || [];
         if (!users.length) {
-          tbody.innerHTML = emptyRow(8, '暫無使用者資料');
+          tbody.innerHTML = emptyRow(9, '暫無使用者資料');
           return;
         }
         tbody.innerHTML = users.map(function (u) {
           var self = u.userID === user.userID;
+          var status = u.status || 'Active';
           var options = ['Student', 'Teacher', 'Admin'].map(function (r) {
             return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' +
               CES_UI.roleLabel(r) + '（' + r + '）</option>';
           }).join('');
 
-          return '<tr>' +
+          var badge = status === 'Active'
+            ? '<span class="tag-status is-live">啟用中</span>'
+            : (status === 'Deleted'
+              ? '<span class="tag-status is-ended">已刪除</span>'
+              : '<span class="tag-status is-upcoming">已停用</span>');
+
+          var actions = '';
+          if (status !== 'Deleted') {
+            actions += '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-reset-pwd' +
+                ' data-id="' + esc(u.userID) + '" data-name="' + esc(u.name) + '"' +
+                ' title="寄送 Email 驗證碼並重設密碼"><i class="bi bi-key me-1"></i>重設密碼</button>';
+            if (!self) {
+              actions += status === 'Active'
+                ? '<button type="button" class="btn btn-sm btn-outline-warning me-1" data-toggle-status' +
+                    ' data-id="' + esc(u.userID) + '" data-name="' + esc(u.name) + '"' +
+                    ' title="停用後該帳號無法登入"><i class="bi bi-pause-circle me-1"></i>停用</button>'
+                : '<button type="button" class="btn btn-sm btn-outline-success me-1" data-toggle-status' +
+                    ' data-id="' + esc(u.userID) + '" data-name="' + esc(u.name) + '"' +
+                    ' title="恢復該帳號的登入權限"><i class="bi bi-play-circle me-1"></i>啟用</button>';
+              actions += '<button type="button" class="btn btn-sm btn-outline-danger" data-delete-user' +
+                ' data-id="' + esc(u.userID) + '" data-name="' + esc(u.name) + '"' +
+                ' title="軟刪除：保留報名與出席紀錄"><i class="bi bi-trash3 me-1"></i>刪除</button>';
+            }
+          } else {
+            actions = '<span class="muted small">—</span>';
+          }
+
+          return '<tr' + (status === 'Deleted' ? ' class="table-secondary"' : '') + '>' +
             '<td><span class="tag tag-soft">' + esc(u.userID) + '</span></td>' +
             '<td>' + esc(u.name) + (self ? ' <span class="tag tag-soft">本人</span>' : '') + '</td>' +
             '<td>' +
               '<select class="form-select form-select-sm" style="min-width: 11rem;"' +
                 ' data-role-select data-id="' + esc(u.userID) + '"' +
                 ' data-name="' + esc(u.name) + '" data-prev="' + esc(u.role) + '"' +
-                (self ? ' disabled title="不能修改自己的角色"' : '') + '>' +
+                (self || status !== 'Active' ? ' disabled title="不能修改自己的角色"' : '') + '>' +
                 options +
               '</select>' +
             '</td>' +
@@ -1154,16 +1213,13 @@
             '<td>' + esc(u.class || '—') + '</td>' +
             '<td>' + esc(u.grade || '—') + '</td>' +
             '<td>' + esc(u.club || '—') + '</td>' +
-            '<td>' +
-              '<button type="button" class="btn btn-sm btn-outline-secondary" data-reset-pwd' +
-                ' data-id="' + esc(u.userID) + '" data-name="' + esc(u.name) + '"' +
-                ' title="寄送 Email 驗證碼並重設密碼"><i class="bi bi-key me-1"></i>重設密碼</button>' +
-            '</td>' +
+            '<td>' + badge + '</td>' +
+            '<td>' + actions + '</td>' +
           '</tr>';
         }).join('');
       }).catch(function (err) {
         showError(err);
-        tbody.innerHTML = emptyRow(8, '使用者資料載入失敗，請重新整理頁面', 'bi-exclamation-triangle');
+        tbody.innerHTML = emptyRow(9, '使用者資料載入失敗，請重新整理頁面', 'bi-exclamation-triangle');
       });
     }
 
@@ -1198,19 +1254,6 @@
 
       var resetForm = $('resetPwdForm');
       if (resetForm) resetForm.addEventListener('submit', onSubmitResetPassword);
-    }
-
-    function setHidden(id, hidden) {
-      var el = $(id);
-      if (!el) return;
-      el.classList.toggle('d-none', hidden !== false);
-    }
-
-    function showModalError(id, message) {
-      var el = $(id);
-      if (!el) return;
-      el.textContent = message;
-      el.classList.remove('d-none');
     }
 
     function onSubmitCreateUser(e) {
@@ -1633,5 +1676,192 @@
         '</tr>';
       }).join('');
     }
+
+
+  }
+
+  /* ============ v1.10 使用者管理補齊：停用／啟用、刪除、批次匯入、演示模式 ============ */
+
+  /** 使用者表操作按鈕統一入口（重設密碼 / 停用·啟用 / 刪除） */
+  function onUserActionClick(e) {
+    if (e.target.closest('button[data-reset-pwd]')) { if (openResetPassword) openResetPassword(e); return; }
+    var toggle = e.target.closest('button[data-toggle-status]');
+    if (toggle) { onToggleUserStatus(toggle); return; }
+    var del = e.target.closest('button[data-delete-user]');
+    if (del) { onDeleteUser(del); }
+  }
+
+  function onToggleUserStatus(btn) {
+    var id = btn.dataset.id;
+    var name = btn.dataset.name || id;
+    var toStatus = btn.classList.contains('btn-outline-success') ? 'Active' : 'Disabled';
+    var verb = toStatus === 'Active' ? '啟用' : '停用';
+    CES_UI.confirmDialog({
+      title: verb + '帳號',
+      body: '<p class="mb-2">確定要' + verb + '「' + esc(name) + '」（' + esc(id) + '）嗎？</p>' +
+        (toStatus === 'Disabled'
+          ? '<p class="mb-0 muted small">停用後該帳號無法登入，但報名與出席紀錄會保留。</p>'
+          : '<p class="mb-0 muted small">啟用後該帳號可以重新登入。</p>'),
+      okText: '確定' + verb,
+      cancelText: '取消'
+    }).then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      API.setUserStatus(id, toStatus, user.userID).then(function (data) {
+        CES_UI.toast(((data && data.note) || ('已' + verb)), 'success');
+        if (refreshUsers) refreshUsers();
+      }).catch(function (err) {
+        btn.disabled = false;
+        showError(err);
+      });
+    });
+  }
+
+  function onDeleteUser(btn) {
+    var id = btn.dataset.id;
+    var name = btn.dataset.name || id;
+    CES_UI.confirmDialog({
+      title: '刪除帳號',
+      body: '<p class="mb-2">確定要刪除「' + esc(name) + '」（' + esc(id) + '）嗎？</p>' +
+        '<p class="mb-0 muted small">採「軟刪除」：該帳號無法登入、不再出現在名單，' +
+        '但報名與出席紀錄會保留，供統計與稽核使用。</p>',
+      okText: '確定刪除',
+      cancelText: '保留'
+    }).then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      API.deleteUser(id, user.userID).then(function (data) {
+        CES_UI.toast(((data && data.note) || '已刪除帳號'), 'success');
+        if (refreshUsers) refreshUsers();
+      }).catch(function (err) {
+        btn.disabled = false;
+        showError(err);
+      });
+    });
+  }
+
+  /* ---- 批次匯入新生（v1.10） ---- */
+
+  function initImportTools() {
+    var btn = $('btnImportStudents');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var form = $('importStudentsForm');
+        if (form) form.reset();
+        setHidden('impError');
+        setHidden('impResult');
+        var submit = $('impSubmit');
+        if (submit) { submit.disabled = false; submit.textContent = '開始匯入'; }
+        var modal = getModal('importStudentsModal');
+        if (modal) modal.show();
+      });
+    }
+    var form = $('importStudentsForm');
+    if (form) form.addEventListener('submit', onSubmitImportStudents);
+  }
+
+  function onSubmitImportStudents(e) {
+    e.preventDefault();
+    var text = ($('impText') && $('impText').value || '');
+    var source = 'sql';
+    var radio = document.querySelector('input[name="importSource"]:checked');
+    if (radio) source = radio.value;
+
+    setHidden('impError');
+    setHidden('impResult');
+    if (!text.trim()) { showModalError('impError', '請貼上學生編號清單（每行一位）'); return; }
+
+    var submit = $('impSubmit');
+    if (submit) { submit.disabled = true; submit.textContent = '匯入中…'; }
+
+    API.importStudents(text, source, user.userID).then(function (data) {
+      if (submit) { submit.disabled = false; submit.textContent = '再次匯入'; }
+      renderImportResult(data || {});
+      CES_UI.toast('匯入完成：新增 ' + num((data && data.created && data.created.length) || 0) + ' 位', 'success');
+      if (refreshUsers) refreshUsers();
+    }).catch(function (err) {
+      if (submit) { submit.disabled = false; submit.textContent = '開始匯入'; }
+      showModalError('impError', (err && err.message) || '匯入失敗');
+    });
+  }
+
+  function renderImportResult(d) {
+    var box = $('impResult');
+    if (!box) return;
+    var created = d.created || [];
+    var skipped = d.skipped || [];
+    var errors = d.errors || [];
+    var html = '';
+
+    html += '<div class="alert alert-success small mb-2">' +
+      '共處理 <strong>' + num(d.total) + '</strong> 筆：新增 ' + num(created.length) +
+      '、略過 ' + num(skipped.length) + '、錯誤 ' + num(errors.length) + '</div>';
+
+    if (created.length) {
+      html += '<div class="table-responsive"><table class="table table-sm table-ces align-middle mb-2">' +
+        '<thead><tr><th>帳號</th><th>姓名</th><th>班別</th><th>年級</th>' +
+        '<th>初始密碼 <span class="demo-badge demo-only">示範</span></th></tr></thead><tbody>' +
+        created.map(function (c) {
+          return '<tr><td><code>' + esc(c.userID) + '</code></td><td>' + esc(c.name) + '</td>' +
+            '<td>' + esc(c.class || '—') + '</td><td>' + esc(c.grade || '—') + '</td>' +
+            '<td><code>' + esc(c.initialPassword) + '</code></td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="muted small mb-2">初始密碼只顯示這一次，請立即複製或匯出。</div>';
+    }
+    if (skipped.length) {
+      html += '<div class="alert alert-secondary small mb-2"><strong>略過</strong>：' +
+        skipped.map(function (s) { return esc(s.studentNo) + '（' + esc(s.reason) + '）'; }).join('、') + '</div>';
+    }
+    if (errors.length) {
+      html += '<div class="alert alert-warning small mb-2"><strong>錯誤</strong>：' +
+        errors.map(function (x) { return esc(x.studentNo) + '（' + esc(x.message) + '）'; }).join('、') + '</div>';
+    }
+    if (d.sql && d.sql.statement) {
+      html += '<details class="mt-1"><summary class="small text-muted">等價 SQL（正式環境）</summary>' +
+        '<pre class="small bg-dark text-light rounded p-2 mt-2 mb-0">' + esc(d.sql.statement) + '</pre></details>';
+    }
+    box.innerHTML = html;
+    box.classList.remove('d-none');
+  }
+
+  /* ---- 演示模式（v1.10）：只影響畫面標記，不影響資料 ---- */
+
+  var DEMO_KEY = 'ces_demo_mode';
+
+  function initDemoMode() {
+    var toggle = $('demoModeToggle');
+    var bar = $('demoSwitchBar');
+    if (!bar) return;
+
+    var on = false;
+    try { on = localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { on = false; }
+    applyDemoMode(on);
+    if (toggle) {
+      toggle.checked = on;
+      toggle.addEventListener('change', function () {
+        applyDemoMode(toggle.checked);
+        try { localStorage.setItem(DEMO_KEY, toggle.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+      });
+    }
+
+    var infoBtn = $('demoInfoBtn');
+    var bannerInfo = $('demoBannerInfo');
+    function openInfo() { var m = getModal('demoInfoModal'); if (m) m.show(); }
+    if (infoBtn) infoBtn.addEventListener('click', openInfo);
+    if (bannerInfo) bannerInfo.addEventListener('click', openInfo);
+
+    var closeBanner = $('demoBannerClose');
+    if (closeBanner) closeBanner.addEventListener('click', function () {
+      var banner = $('demoBanner');
+      if (banner) banner.classList.add('d-none');
+    });
+  }
+
+  function applyDemoMode(on) {
+    document.body.classList.toggle('demo-mode', !!on);
+    var banner = $('demoBanner');
+    if (banner) banner.classList.toggle('d-none', !on);
+    var toggle = $('demoModeToggle');
+    if (toggle) toggle.checked = !!on;
   }
 })();

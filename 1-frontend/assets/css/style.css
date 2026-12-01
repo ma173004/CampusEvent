@@ -687,3 +687,50 @@ main#main:focus { outline: none; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   19. v1.10 演示模式（管理員介面）
+   ========================================================================== */
+.demo-switch-bar {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin: -.35rem 0 1rem;
+  padding: .55rem .9rem;
+  background: #fff;
+  border: 1px dashed #cfd9e4;
+  border-radius: .6rem;
+}
+.demo-switch-bar .form-check-label { font-weight: 600; font-size: .9rem; }
+
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .65rem 1rem;
+  background: linear-gradient(100deg, #7a4d00, #b4761a);
+  color: #fff;
+  font-size: .9rem;
+}
+.demo-banner-text { line-height: 1.5; }
+.demo-banner-icon { font-size: 1.15rem; }
+.demo-banner .btn-close { filter: invert(1) grayscale(1) brightness(2); }
+.demo-banner .btn-light { color: #7a4d00; font-weight: 600; }
+
+.demo-badge {
+  display: inline-block;
+  margin-left: .3rem;
+  padding: 0 .4rem;
+  border-radius: 999px;
+  background: #b4761a;
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  vertical-align: .08em;
+  white-space: nowrap;
+}
+
+body:not(.demo-mode) .demo-only { display: none !important; }
+body:not(.demo-mode) .demo-banner { display: none !important; }

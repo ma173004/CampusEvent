@@ -206,6 +206,21 @@
       return post('confirmPasswordReset', {
         userID: targetUserID, actorID: actorID || targetUserID, code: code, password: newPassword
       });
+    },
+
+    // v1.10：啟用／停用帳號 — 契約 15.1
+    setUserStatus: function (targetUserID, status, actorID) {
+      return post('setUserStatus', { userID: actorID, targetUserID: targetUserID, status: status });
+    },
+
+    // v1.10：刪除帳號（軟刪除）— 契約 15.2
+    deleteUser: function (targetUserID, actorID) {
+      return post('deleteUser', { userID: actorID, targetUserID: targetUserID });
+    },
+
+    // v1.10：批次匯入新生（source = 'sql' | 'csv'）— 契約 15.3
+    importStudents: function (text, source, actorID) {
+      return post('importStudents', { userID: actorID, text: text, source: source || 'sql' });
     }
   };
 

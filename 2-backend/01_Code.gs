@@ -106,6 +106,11 @@ function handleRequest_(params) {
       case 'requestPasswordReset': result = requestPasswordReset_(params); break;
       case 'confirmPasswordReset': result = confirmPasswordReset_(params); break;
 
+      // v1.10（使用者管理：停用／刪除／批次匯入）
+      case 'setUserStatus': result = setUserStatus_(params); break;
+      case 'deleteUser': result = deleteUser_(params); break;
+      case 'importStudents': result = importStudents_(params); break;
+
       // 3.13（健康检查）
       case 'health': result = health_(); break;
 
