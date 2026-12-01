@@ -702,3 +702,70 @@ migratePasswords();   // 回传「已遷移 N 筆，跳過 M 筆（無明文密�
 
 - GAS：**需要重新部署**（`02_Auth.gs`、`07_Utils.gs` 有改动；`Users` 表结构未变，不必重跑 `setupDatabase()`）；`health` 应显示 `1.7`。
 - 前端：更新 `1-frontend`（`login.html`、`privacy.html`、`auth.js`、`api.js`）。
+---
+
+## 十三、v1.8 变更（CSV 匯出、家長通知接口、無障礙與權限修正）
+
+### 13.1 `exportReport`（GET，Teacher／Admin）
+
+| 參數 | 必填 | 說明 |
+| --- | --- | --- |
+| `userID` | ✅ | 操作者 |
+| `type` | ✅ | `participants`（活動名單）／`events`（活動統計） |
+| `eventID` | `participants` 時必填 | 活動編號 |
+
+回應（`data`）：
+
+```json
+{
+  "filename": "20261020a_出席名單_20261018.csv",
+  "mime": "text/csv;charset=utf-8",
+  "rows": 2,
+  "bytes": 178,
+  "csv": "學號,姓名,班別,年級,狀態,出席狀態,報名時間\nS2201,王小明,5A,S5,已確認,未出席,2026/10/11 09:00\n...",
+  "generatedAt": "2026-10-18 09:00"
+}
+```
+
+- 名單欄位：`學號,姓名,班別,年級,狀態,出席狀態,報名時間`
+- 統計欄位：`活動編號,活動名稱,類別,活動時間,名額,已報名,已確認,候補,已出席,出席率`
+- 權限：`requireOperator_(['Teacher','Admin'])`；老師只能匯出**自己負責**的活動名單（`requireHostOrAdmin_`）
+- 錯誤：`NOT_AUTHORIZED`／`VALIDATION_ERROR`（type 白名單）／`NOT_FOUND`
+- 前端：`admin.html` 的「匯出 CSV」按鈕下載（`Blob` + `\uFEFF` BOM，Excel 不亂碼）
+
+### 13.2 `notifyParents`（GET，Teacher／Admin）— 示範模式
+
+| 參數 | 必填 | 說明 |
+| --- | --- | --- |
+| `userID` | ✅ | 操作者 |
+| `eventID` | ✅ | 活動編號 |
+| `channel` | ❌ | `email`／`sms`／`both`，預設 `email` |
+
+回應（`data`）：`{ mode:'demo', channel, event, template:{title,body}, recipients:[{userID,studentName,parentName,email,phone(遮罩)}], sql:{statement}, log:{statement}, sent:false, note }`
+
+- **不實際發送**（`sent:false`）；正式版由學校 SQL／eClass 提供家長聯絡方式
+- 等價 SQL：`EXEC sp_get_parent_contacts @EventID = '...', @Channel = '...'`
+- 電話遮罩：只顯示末 4 碼（`****4567`）
+- 權限同 13.1；`channel` 非白名單 → `VALIDATION_ERROR`
+- 設計說明見 `19_家校通知接口设计.md`
+
+### 13.3 `getDashboardStats` 補上後端權限（行為變更）
+
+v1.8 起改為 `requireOperator_(['Teacher','Admin'])`（`05_Stats.gs:30`）。學生直接呼叫會回 `NOT_AUTHORIZED`（之前沒有檢查）。
+
+### 13.4 無障礙規範（前端）
+
+- 每個主頁第一個焦點元素為 `a.skip-link[href="#main"]`；主要內容為 `main#main[tabindex="-1"]`
+- 導覽列 `<nav aria-label="主導覽">`；漢堡選單 `aria-controls="cesNavCollapse" aria-expanded`；目前頁面 `aria-current="page"`
+- 所有圖片有 `alt`；統計圖表 `role="img"` + `aria-label` + 文字摘要
+- 全站 `:focus-visible` 3px `#1467b3`；`@media (prefers-reduced-motion: reduce)` 關閉動畫
+- 文字對比度 ≥ 4.5:1（角色標籤實測 7.94:1）
+- 錯誤提示為**文字**且 `role="alert"`（不只變色）
+- 詳細的「問題 → 定義 → 解法 → 取捨」見 `16_无障碍与安全取舍.md`
+
+### 13.5 版本與部署
+
+- `CONFIG.VERSION = '1.8'`、mock server `VERSION = '1.8'`
+- **需要重新部署 GAS**（新增 `exportReport`／`notifyParents` 兩個 action、`getDashboardStats` 權限變更）
+- **不需要**重跑 `setupDatabase()`；若要示範家長通知，可在 `Parents` 工作表加測試資料（或使用 mock 內建 `PARENTS`）
+- `?action=health` 應回 `"1.8"`

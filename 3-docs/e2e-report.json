@@ -1,5 +1,5 @@
 {
-  "summary": "104/104",
+  "summary": "119/119",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -23,7 +23,12 @@
     {
       "name": "dashboard: 導航與歡迎語",
       "pass": true,
-      "detail": "你好，王小明 學生"
+      "detail": "早安，王小明 學生"
+    },
+    {
+      "name": "v1.8: 招呼語依時間變化",
+      "pass": true,
+      "detail": "2026-10-18 09:00 → 早安，王小明 學生"
     },
     {
       "name": "dashboard: 統計卡有數值",
@@ -503,6 +508,75 @@
       "name": "v1.7: 隱私政策頁可開啟",
       "pass": true,
       "detail": "隱私政策 · 校園活動管理系統"
+    },
+    {
+      "name": "v1.8: 統計 API 只限老師／管理員",
+      "pass": true,
+      "detail": "未授權的操作（只限老師或管理員）"
+    },
+    {
+      "name": "v1.8: 匯出出席名單 CSV",
+      "pass": true,
+      "detail": "20261020a_出席名單_20261018.csv / 2 筆"
+    },
+    {
+      "name": "v1.8: 不能匯出他人活動名單",
+      "pass": true,
+      "detail": "未授權的操作（只可管理自己主持的活動）"
+    },
+    {
+      "name": "v1.8: 匯出活動統計 CSV",
+      "pass": true,
+      "detail": "10 場"
+    },
+    {
+      "name": "v1.8: 家長通知示範接口",
+      "pass": true,
+      "detail": "2 位家長 / 未實際發送"
+    },
+    {
+      "name": "v1.8: 通知渠道白名單",
+      "pass": true,
+      "detail": "channel 只接受 email、sms 或 both"
+    },
+    {
+      "name": "v1.8: 點名頁出現匯出／通知按鈕",
+      "pass": true,
+      "detail": "{\"exp\":true,\"notify\":true,\"expDisabled\":false}"
+    },
+    {
+      "name": "v1.8: 家長通知彈窗顯示收件人與 SQL",
+      "pass": true,
+      "detail": "示範模式：只查詢與組裝訊息，未實際發送。正式發送由 06_Triggers.gs"
+    },
+    {
+      "name": "v1.8: 匯出按鈕無 JS 錯誤",
+      "pass": true
+    },
+    {
+      "name": "v1.8: 跳至主要內容連結",
+      "pass": true,
+      "detail": "skip-link → main#main"
+    },
+    {
+      "name": "v1.8: 導覽列 ARIA 標籤",
+      "pass": true,
+      "detail": "主導覽 / cesNavCollapse"
+    },
+    {
+      "name": "v1.8: 目前頁面 aria-current",
+      "pass": true,
+      "detail": "page"
+    },
+    {
+      "name": "v1.8: 圖片替代文字",
+      "pass": true,
+      "detail": "校園活動管理系統標誌"
+    },
+    {
+      "name": "v1.8: 無障礙 CSS（focus-visible／減少動態）",
+      "pass": true,
+      "detail": "{\"skip\":true,\"reduce\":true,\"focus\":true}"
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",
