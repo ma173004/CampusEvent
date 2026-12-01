@@ -26,7 +26,7 @@ var CONFIG = {
   //  B. 独立脚本 → 把试算表 ID 填进来（URL 中 /d/ 与 /edit 之间那一串）。
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Hong_Kong',
-  VERSION: '1.10',
+  VERSION: '1.11',
   SHEET_USERS: 'Users',
   SHEET_EVENTS: 'Events',
   SHEET_REGISTRATIONS: 'Registrations',
@@ -716,7 +716,7 @@ function setupDatabase() {
   var ss = getSpreadsheet_();
 
   // 1. 建 Sheet（已存在则沿用），写入表头
-  var names = ['Users', 'Events', 'Registrations', 'Holidays'];
+  var names = ['Users', 'Events', 'Registrations', 'Holidays', 'Parents'];
   for (var i = 0; i < names.length; i++) {
     var sheet = ss.getSheetByName(names[i]);
     if (!sheet) sheet = ss.insertSheet(names[i]);
@@ -731,10 +731,25 @@ function setupDatabase() {
   writeRows_('Events', seedEvents_());
   writeRows_('Registrations', seedRegistrations_());
   writeRows_('Holidays', seedHolidays_());
+  writeRows_('Parents', seedParents_());
 
   Logger.log('setupDatabase 完成：Users=%s, Events=%s, Registrations=%s, Holidays=%s',
     seedUsers_().length, seedEvents_().length, seedRegistrations_().length, seedHolidays_().length);
   return 'setupDatabase OK';
+}
+
+/**
+ * 家長聯絡人種子（v1.11）：只放示範資料。
+ * 正式環境應由學校資料庫（Students JOIN Parents）提供，這裡是「工作表版」的示範。
+ */
+function seedParents_() {
+  return [
+    ['S2201', '王先生', 'parent.s2201@school.edu.hk', '9123 4567'],
+    ['S2202', '李女士', 'parent.s2202@school.edu.hk', '9234 5678'],
+    ['S2203', '張先生', 'parent.s2203@school.edu.hk', '9345 6789'],
+    ['S2204', '陳女士', 'parent.s2204@school.edu.hk', '9456 7890'],
+    ['S2205', '林先生', 'parent.s2205@school.edu.hk', '9567 8901']
+  ];
 }
 
 /** 批量写数据（从第 2 行开始，rows 为二维数组） */

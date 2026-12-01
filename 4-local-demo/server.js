@@ -20,7 +20,7 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.10';
+var VERSION = '1.11';
 
 /* -----------------------------------------------------------------------------
  * v1.9（帳號管理示範）用的「學校 SQL」假資料與驗證碼快取
@@ -308,7 +308,7 @@ function createSeedData() {
     { date: '2027-01-01', name: '元旦' }
   ];
 
-  return { users: users, events: events, registrations: registrations, holidays: holidays };
+  return { users: users, events: events, registrations: registrations, holidays: holidays, parents: seedParents() };
 }
 
 function seedEvent(eventID, name, category, location, regStart, regEnd, eventStart, eventEnd,
@@ -1206,13 +1206,32 @@ ACTIONS.exportReport = function (p) {
  * 3.10c notifyParents（v1.8）— 家長通知示範接口（只查詢與組裝，不實際發送）
  * =========================================================================== */
 
-var PARENTS = {
-  S2201: { parentName: '王先生', email: 'parent.s2201@school.edu.hk', phone: '9123 4567' },
-  S2202: { parentName: '李女士', email: 'parent.s2202@school.edu.hk', phone: '9234 5678' },
-  S2203: { parentName: '張先生', email: 'parent.s2203@school.edu.hk', phone: '9345 6789' },
-  S2204: { parentName: '陳女士', email: 'parent.s2204@school.edu.hk', phone: '9456 7890' },
-  S2205: { parentName: '林先生', email: 'parent.s2205@school.edu.hk', phone: '9567 8901' }
-};
+/* v1.11：Parents「工作表」資料列（StudentID, ParentName, ParentEmail, ParentPhone）
+ * 由 createSeedData() 產生、__reset 重建，等同 GAS 中名為 Parents 的工作表。 */
+function seedParents() {
+  return [
+    { studentID: 'S2201', parentName: '王先生', parentEmail: 'parent.s2201@school.edu.hk', parentPhone: '9123 4567' },
+    { studentID: 'S2202', parentName: '李女士', parentEmail: 'parent.s2202@school.edu.hk', parentPhone: '9234 5678' },
+    { studentID: 'S2203', parentName: '張先生', parentEmail: 'parent.s2203@school.edu.hk', parentPhone: '9345 6789' },
+    { studentID: 'S2204', parentName: '陳女士', parentEmail: 'parent.s2204@school.edu.hk', parentPhone: '9456 7890' },
+    { studentID: 'S2205', parentName: '林先生', parentEmail: 'parent.s2205@school.edu.hk', parentPhone: '9567 8901' }
+  ];
+}
+
+/** 讀 Parents 工作表並轉成 map（與 GAS readParents_() 行為一致） */
+function readParentsMap() {
+  var out = {};
+  (DATA.parents || []).forEach(function (r) {
+    var id = String(r.studentID || '').trim().toUpperCase();
+    if (!id) return;
+    out[id] = {
+      parentName: String(r.parentName || '').trim(),
+      email: String(r.parentEmail || '').trim(),
+      phone: String(r.parentPhone || '').trim()
+    };
+  });
+  return out;
+}
 
 function maskPhone(h) {
   var digits = String(h || '').replace(/\D/g, '');
@@ -1234,9 +1253,11 @@ ACTIONS.notifyParents = function (p) {
     return r.eventID === ev.eventID && r.status === 'Confirmed';
   }).sort(sortByRegTime);
 
+  var parentMap = readParentsMap();
+  var parentsCount = Object.keys(parentMap).length;
   var recipients = confirmed.map(function (r) {
     var u = getUser(r.userID) || {};
-    var par = PARENTS[r.userID] || { parentName: '（未登記）', email: '', phone: '' };
+    var par = parentMap[r.userID] || { parentName: '（未登記）', email: '', phone: '' };
     return {
       userID: r.userID,
       studentName: u.name || '',
@@ -1262,18 +1283,20 @@ ACTIONS.notifyParents = function (p) {
     event: { eventID: ev.eventID, name: ev.name, eventStart: ev.eventStart, eventEnd: ev.eventEnd, location: ev.location },
     template: { title: title, body: body },
     recipients: recipients,
+    source: parentsCount > 0 ? 'Parents' : 'fallback',
+    parentsCount: parentsCount,
     sql: {
       dialect: 'T-SQL',
       procedure: 'sp_get_parent_contacts',
       statement: sqlStatement,
-      note: '正式環境由學校資料庫以 StudentID JOIN 家長聯絡表取得；本示範用記憶體名單代替。'
+      note: '正式環境由學校資料庫以 StudentID JOIN 家長聯絡表取得；本示範改讀 Parents 工作表（第 5 張表）。'
     },
     log: {
       table: 'NotificationLog',
       statement: "INSERT INTO NotificationLog (EventID, UserID, Channel, SentAt, Status) VALUES (...);"
     },
     sent: false,
-    note: '示範模式：只查詢與組裝訊息，未實際發送。正式發送由 06_Triggers.gs 或學校通訊閘道處理。'
+    note: '示範模式：只查詢與組裝訊息，未實際發送。家長資料來源：' + (parentsCount > 0 ? 'Parents 工作表（' + parentsCount + ' 筆）' : '合成資料（Parents 工作表為空）') + '；正式發送由 06_Triggers.gs 或學校通訊閘道處理。'
   });
 };
 
@@ -1738,6 +1761,7 @@ ACTIONS.__dbcheck = function () {
   var first = DATA.users[0] || {};
   return ok({
     users: DATA.users.length,
+    parents: (DATA.parents || []).length,
     plaintextPasswords: plaintext,
     hashedUsers: hashed,
     sample: {
@@ -1983,7 +2007,7 @@ server.listen(PORT, '127.0.0.1', function () {
   console.log('              T002 / teacher123    （老師·黃老師）');
   console.log('              S2201~S2205 / student123（學生）');
   console.log('   種子資料 ：8 用戶 / 10 活動 / 17 報名 / 4 紅日（記憶體，重啟即重置）');
-  console.log('   版本     ：v' + VERSION + '（含必須參加、白名單、點名時序、只限學生報名、資格預覽、統計口徑、Modal 疊放修正、報名橫幅）');
+  console.log('   版本     ：v' + VERSION + '（含必須參加、白名單、點名時序、只限學生報名、資格預覽、統計口徑、Modal 疊放修正、報名橫幅、Parents 工作表、帳號管理、演示模式）');
   console.log('   停止服務 ：Ctrl + C');
   console.log('============================================================');
 });

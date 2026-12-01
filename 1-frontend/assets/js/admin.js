@@ -1001,7 +1001,8 @@
           '<div class="mb-3"><strong>訊息標題：</strong>' + esc(data.template.title) + '</div>' +
           '<div class="mb-3"><strong>訊息內容：</strong><div class="border rounded p-2 bg-light small">' +
           esc(data.template.body) + '</div></div>' +
-          '<div class="mb-2"><strong>收件人（' + (data.recipients || []).length + ' 位家長，渠道 ' + esc(data.channel) + '）</strong></div>' +
+          '<div class="mb-2"><strong>收件人（' + (data.recipients || []).length + ' 位家長，渠道 ' + esc(data.channel) + '）</strong>' +
+          '<span class="text-muted small ms-2">資料來源：' + esc(data.source === 'Parents' ? ('Parents 工作表（' + (data.parentsCount || 0) + ' 筆）') : '合成資料（Parents 工作表為空）') + '</span></div>' +
           '<div class="table-responsive"><table class="table table-ces table-sm align-middle">' +
           '<thead><tr><th scope="col">學號</th><th scope="col">學生</th><th scope="col">家長</th>' +
           '<th scope="col">Email</th><th scope="col">電話（遮罩）</th></tr></thead><tbody>' +

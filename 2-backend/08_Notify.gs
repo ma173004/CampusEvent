@@ -122,12 +122,14 @@ function notifyParents_(params) {
     },
     template: { title: title, body: body },
     recipients: recipients,
+    source: parents.length > 0 ? PARENTS_SHEET : 'fallback',
+    parentsCount: parents.length,
     sql: buildSqlPreview_(ev.eventID, channel),
     log: {
       table: 'NotificationLog',
       statement: 'INSERT INTO NotificationLog (EventID, UserID, Channel, SentAt, Status) VALUES (...);'
     },
     sent: false,
-    note: '示範模式：只查詢與組裝訊息，未實際發送。正式發送由 06_Triggers.gs 或學校通訊閘道處理。'
+    note: '示範模式：只查詢與組裝訊息，未實際發送。家長資料來源：' + (parents.length > 0 ? PARENTS_SHEET + ' 工作表（' + parents.length + ' 筆）' : '合成資料（Parents 工作表為空）') + '；正式發送由 06_Triggers.gs 或學校通訊閘道處理。'
   });
 }
