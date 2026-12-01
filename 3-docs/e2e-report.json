@@ -1,5 +1,5 @@
 {
-  "summary": "119/119",
+  "summary": "132/132",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -577,6 +577,64 @@
       "name": "v1.8: 無障礙 CSS（focus-visible／減少動態）",
       "pass": true,
       "detail": "{\"skip\":true,\"reduce\":true,\"focus\":true}"
+    },
+    {
+      "name": "v1.9: 權限管理有「新增用戶」與「重設密碼」按鈕",
+      "pass": true
+    },
+    {
+      "name": "v1.9: 學校資料庫查無學生編號",
+      "pass": true,
+      "detail": "學校資料庫查無此學生編號：9999（請確認學生編號或改為手動建立）"
+    },
+    {
+      "name": "v1.9: 新增用戶顯示帳號、初始密碼、遮罩 Email 與 SQL",
+      "pass": true,
+      "detail": "{\"account\":true,\"pwd\":true,\"masked\":true,\"sql\":true}"
+    },
+    {
+      "name": "v1.9: 初始密碼可登入",
+      "pass": true,
+      "detail": "黃家豪"
+    },
+    {
+      "name": "v1.9: 申請重設回傳遮罩 Email 與 6 位驗證碼",
+      "pass": true,
+      "detail": "s****@school.edu.hk"
+    },
+    {
+      "name": "v1.9: 錯誤驗證碼回報剩餘次數",
+      "pass": true,
+      "detail": "驗證碼不正確（剩餘 4 次）"
+    },
+    {
+      "name": "v1.9: 正確驗證碼可重設密碼",
+      "pass": true
+    },
+    {
+      "name": "v1.9: 舊密碼失效",
+      "pass": true
+    },
+    {
+      "name": "v1.9: 新密碼可登入",
+      "pass": true
+    },
+    {
+      "name": "v1.9: 重設彈窗顯示使用者、遮罩 Email、驗證碼與 SQL",
+      "pass": true,
+      "detail": "s****@school.edu.hk"
+    },
+    {
+      "name": "v1.9: UI 重設成功且新密碼可登入",
+      "pass": true
+    },
+    {
+      "name": "v1.9: 老師不可新增用戶",
+      "pass": true
+    },
+    {
+      "name": "v1.9: 帳號管理無 JS 錯誤",
+      "pass": true
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

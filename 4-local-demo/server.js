@@ -20,7 +20,18 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.8';
+var VERSION = '1.9';
+
+/* -----------------------------------------------------------------------------
+ * v1.9（帳號管理示範）用的「學校 SQL」假資料與驗證碼快取
+ * 正式版會改成呼叫學校的資料庫或內部 API，見 2-backend/09_Account.gs
+ * --------------------------------------------------------------------------- */
+var SCHOOL_STUDENTS = [
+  { studentNo: '2206', name: '黃家豪', className: '5A', grade: 'S5', birthday: '2010-03-14', email: 's2206@school.edu.hk' },
+  { studentNo: '2207', name: '李美玲', className: '5B', grade: 'S5', birthday: '2010-07-02', email: 's2207@school.edu.hk' },
+  { studentNo: '2208', name: '陳志強', className: '4A', grade: 'S4', birthday: '2011-01-25', email: 's2208@school.edu.hk' }
+];
+var RESET_CODES = {};   // userID -> { codeHash, expireAt, attempts }
 var TZ = 'Asia/Hong_Kong';
 var PORT = parseInt(process.env.PORT, 10) || 8787;
 var API_PREFIX = '/api';
@@ -1407,10 +1418,173 @@ ACTIONS.health = function () {
   return ok({ ok: true, time: nowStr(), version: VERSION });
 };
 
+/* =============================================================================
+ * v1.9 帳號管理（對應 2-backend/09_Account.gs）
+ * =========================================================================== */
+
+function schoolStudent(studentNo) {
+  var no = String(studentNo == null ? '' : studentNo).trim();
+  for (var i = 0; i < SCHOOL_STUDENTS.length; i++) {
+    if (SCHOOL_STUDENTS[i].studentNo === no) return SCHOOL_STUDENTS[i];
+  }
+  return null;
+}
+
+function defaultPasswordFromBirthday(birthday) {
+  return 'pw' + String(birthday || '').replace(/[^0-9]/g, '');
+}
+
+function maskEmail(email) {
+  var s = String(email || '');
+  var at = s.indexOf('@');
+  if (at <= 0) return '（未設定）';
+  return s.slice(0, 1) + '****@' + s.slice(at + 1);
+}
+
+function generateResetCode() {
+  return ('000000' + Math.floor(Math.random() * 1000000)).slice(-6);
+}
+
+/* createUser (POST) —— 仅 Admin，資料以「學校 SQL」為準 */
+ACTIONS.createUser = function (p) {
+  requireOperator(p.userID, ['Admin'], '未授權的操作（只限管理員）');
+
+  var studentNo = String(p.studentNo == null ? '' : p.studentNo).trim().replace(/^[Ss]/, '');
+  if (!studentNo) fail('INVALID_PARAM', '缺少參數：studentNo');
+  if (!/^[0-9]{4}$/.test(studentNo)) fail('VALIDATION_ERROR', '學生編號格式應為 4 位數字（例：2206）');
+
+  var role = String(p.role == null ? 'Student' : p.role).trim() || 'Student';
+  if (['Student', 'Teacher', 'Admin'].indexOf(role) === -1) {
+    fail('VALIDATION_ERROR', 'role 必須為 Student / Teacher / Admin');
+  }
+
+  var school = schoolStudent(studentNo);
+  if (!school) {
+    fail('NOT_FOUND', '學校資料庫查無此學生編號：' + studentNo + '（請確認學生編號或改為手動建立）', {
+      sql: { statement: "EXEC sp_get_student_profile @StudentNo = '" + studentNo + "';" }
+    });
+  }
+
+  var userID = 'S' + studentNo;
+  if (getUser(userID)) fail('ALREADY_EXISTS', '使用者已存在：' + userID);
+
+  var defaultPassword = defaultPasswordFromBirthday(school.birthday);
+  var salt = generateSalt();
+  var newUser = {
+    userID: userID,
+    name: school.name,
+    role: role,
+    password: '',
+    email: school.email,
+    class: school.className,
+    club: String(p.club == null ? '' : p.club).trim(),
+    grade: school.grade,
+    isOfficer: !!p.isOfficer,
+    passwordHash: hashPassword(defaultPassword, salt),
+    salt: salt
+  };
+  DATA.users.push(newUser);
+
+  return ok({
+    userID: userID,
+    name: school.name,
+    role: role,
+    class: school.className,
+    grade: school.grade,
+    email: maskEmail(school.email),
+    defaultPassword: defaultPassword,
+    note: '初始密碼由「生日 8 碼」推導，只在這個畫面顯示一次；正式版應寄到學校 Email 並要求首次登入更改。',
+    sql: {
+      studentLookup: "EXEC sp_get_student_profile @StudentNo = '" + studentNo + "';",
+      insertUser: "INSERT INTO Users (UserID, Name, Role, Email, ClassName, Grade, PasswordHash, Salt) VALUES ('" +
+        userID + "', N'" + school.name + "', '" + role + "', '" + school.email + "', '" +
+        school.className + "', '" + school.grade + "', <hash>, <salt>);"
+    }
+  });
+};
+
+/* requestPasswordReset (GET) —— Admin 或本人；示範模式直接回傳驗證碼 */
+ACTIONS.requestPasswordReset = function (p) {
+  var targetID = String(p.userID == null ? '' : p.userID).trim();
+  if (!targetID) fail('INVALID_PARAM', '缺少參數：userID');
+
+  var target = getUser(targetID);
+  if (!target) fail('NOT_FOUND', '使用者不存在');
+
+  var actor = getUser(String(p.actorID == null ? p.userID : p.actorID));
+  if (!actor) fail('NOT_AUTHORIZED', '未授權的操作');
+  if (actor.role !== 'Admin' && actor.userID !== target.userID) fail('NOT_AUTHORIZED', '只能重設自己的密碼');
+
+  if (!target.email) fail('VALIDATION_ERROR', '此帳號沒有學校 Email，無法寄送驗證碼');
+
+  var code = generateResetCode();
+  RESET_CODES[target.userID] = {
+    codeHash: hashPassword(code, 'reset:' + target.userID),
+    expireAt: Date.now() + 10 * 60 * 1000,
+    attempts: 0
+  };
+
+  return ok({
+    userID: target.userID,
+    email: maskEmail(target.email),
+    expireMinutes: 10,
+    attemptsLeft: 5,
+    demoCode: code,
+    note: '示範模式：不實際寄信，驗證碼直接顯示。正式版會寄到學校 Email，畫面只顯示遮罩地址。',
+    sql: {
+      studentLookup: "EXEC sp_get_student_profile @StudentNo = '" + target.userID.replace(/^S/, '') + "';",
+      logReset: "INSERT INTO PasswordResetLog (UserID, RequestedAt, ExpireAt, Status) VALUES ('" +
+        target.userID + "', GETDATE(), DATEADD(MINUTE, 10, GETDATE()), 'pending');"
+    }
+  });
+};
+
+/* confirmPasswordReset (POST) —— 驗證碼正確才改密碼 */
+ACTIONS.confirmPasswordReset = function (p) {
+  var targetID = String(p.userID == null ? '' : p.userID).trim();
+  var actorID = String(p.actorID == null ? targetID : p.actorID).trim();
+  var code = String(p.code == null ? '' : p.code).trim();
+  var newPassword = p.password == null ? '' : String(p.password);
+
+  if (!targetID) fail('INVALID_PARAM', '缺少參數：userID');
+  if (!/^[0-9]{6}$/.test(code)) fail('VALIDATION_ERROR', '驗證碼應為 6 位數字');
+  if (!newPassword || newPassword.length < 8) fail('VALIDATION_ERROR', '新密碼至少 8 個字元');
+  if (newPassword === targetID) fail('VALIDATION_ERROR', '新密碼不可與帳號相同');
+
+  var actor = getUser(actorID);
+  var target = getUser(targetID);
+  if (!actor || !target) fail('NOT_AUTHORIZED', '未授權的操作');
+  if (actor.role !== 'Admin' && actor.userID !== target.userID) fail('NOT_AUTHORIZED', '只能重設自己的密碼');
+
+  var rec = RESET_CODES[target.userID];
+  if (!rec || Date.now() > rec.expireAt) fail('CODE_EXPIRED', '驗證碼已過期，請重新申請（10 分鐘內有效）');
+  if (rec.attempts >= 5) {
+    delete RESET_CODES[target.userID];
+    fail('TOO_MANY_ATTEMPTS', '嘗試次數過多，請重新申請驗證碼');
+  }
+  if (!constantTimeEquals(rec.codeHash, hashPassword(code, 'reset:' + target.userID))) {
+    rec.attempts += 1;
+    fail('VALIDATION_ERROR', '驗證碼不正確（剩餘 ' + (4 - rec.attempts + 1) + ' 次）', { attemptsLeft: 4 - rec.attempts + 1 });
+  }
+
+  var salt = generateSalt();
+  target.passwordHash = hashPassword(newPassword, salt);
+  target.salt = salt;
+  target.password = '';
+  delete RESET_CODES[target.userID];
+
+  return ok({
+    userID: target.userID,
+    note: '密碼已更新，請用新密碼登入。',
+    sql: { update: "UPDATE Users SET PasswordHash = <hash>, Salt = <salt>, UpdatedAt = GETDATE() WHERE UserID = '" + target.userID + "';" }
+  });
+};
+
 /* 测试辅助（仅 mock）：重置种子数据 + 登入失败纪录，不属于契约 API */
 ACTIONS.__reset = function () {
   resetData();
   LOGIN_FAIL_MAP = {};
+  RESET_CODES = {};
   return ok({ reset: true, now: nowStr() });
 };
 

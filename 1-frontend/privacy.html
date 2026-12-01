@@ -67,6 +67,7 @@
           <li><strong>正式部署</strong>：Google 試算表（由學校 Google 帳戶持有），經 Google Apps Script 存取；傳輸全程 HTTPS（TLS）。</li>
           <li><strong>本機示範</strong>：資料只存在執行中的 Node 程序記憶體，關閉即消失，不會上傳。</li>
           <li>日後若接入學校 SQL，只會讀取「班別／年級／學會」等資格欄位，密碼驗證交由學校系統處理。</li>
+          <li><strong>新增用戶（v1.9）</strong>：管理員只需輸入學生編號，姓名／班別／年級／Email 一律向<strong>學校資料庫</strong>查詢取得，不採用前端輸入；生日只用於推導初始密碼（<code>pw＋生日 8 碼</code>），<strong>不會儲存生日本身</strong>。</li>
         </ul>
 
         <h2 class="h6 mt-4"><i class="bi bi-4-circle me-1"></i>四、保存期限</h2>
@@ -82,6 +83,9 @@
           <li>全站 HTTPS；所有請求都在伺服器端再檢查角色權限，不信任前端隱藏按鈕。</li>
           <li>連續 5 次登入失敗鎖定 15 分鐘，降低暴力破解風險。</li>
           <li>資料庫（試算表）只開放給指定管理員帳戶，不公開分享連結。</li>
+          <li><strong>重設密碼走 Email 驗證碼（v1.9）</strong>：6 位數驗證碼只保留 10 分鐘、最多可錯 5 次，且快取中只存<strong>驗證碼的雜湊</strong>而非明文；驗證碼由學校 Email 寄出，畫面只顯示遮罩地址（<code>s****@school.edu.hk</code>）。</li>
+          <li><strong>初始密碼只顯示一次</strong>：新增用戶時畫面顯示 <code>pw＋生日</code> 的初始密碼，之後資料庫只有雜湊，管理員也無法再查看，只能重設。</li>
+          <li><strong>敏感資料遮罩</strong>：家長通知預覽中，電話顯示為 <code>****4567</code>，Email 顯示為 <code>p****@school.edu.hk</code>，不把完整聯絡方式顯示在畫面上。</li>
         </ul>
 
         <h2 class="h6 mt-4"><i class="bi bi-6-circle me-1"></i>六、你的權利</h2>

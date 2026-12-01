@@ -1,4 +1,4 @@
-﻿/**
+/**
  * =============================================================================
  * 01_Code.gs · 入口与路由
  * -----------------------------------------------------------------------------
@@ -100,6 +100,11 @@ function handleRequest_(params) {
       case 'getDashboardStats': result = getDashboardStats_(params); break;
     case 'exportReport': result = exportReport_(params); break;
     case 'notifyParents': result = notifyParents_(params); break;
+
+      // v1.9（帳號管理：新增用戶、Email 驗證碼重設密碼）
+      case 'createUser': result = createUser_(params); break;
+      case 'requestPasswordReset': result = requestPasswordReset_(params); break;
+      case 'confirmPasswordReset': result = confirmPasswordReset_(params); break;
 
       // 3.13（健康检查）
       case 'health': result = health_(); break;

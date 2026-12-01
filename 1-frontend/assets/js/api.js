@@ -189,6 +189,23 @@
     getUsers: function (userID) { return get('getUsers', { userID: userID }); },
     updateUserRole: function (userID, targetUserID, role) {
       return post('updateUserRole', { userID: userID, targetUserID: targetUserID, role: role });
+    },
+
+    // v1.9：新增用戶（向學校 SQL 核對學生編號）— 契約 14.1
+    createUser: function (userID, studentNo, role, club) {
+      return post('createUser', { userID: userID, studentNo: studentNo, role: role, club: club || '' });
+    },
+
+    // v1.9：申請重設密碼（寄驗證碼；示範模式回傳 demoCode）— 契約 14.2
+    requestPasswordReset: function (targetUserID, actorID) {
+      return get('requestPasswordReset', { userID: targetUserID, actorID: actorID || targetUserID });
+    },
+
+    // v1.9：以驗證碼＋新密碼完成重設 — 契約 14.3
+    confirmPasswordReset: function (targetUserID, actorID, code, newPassword) {
+      return post('confirmPasswordReset', {
+        userID: targetUserID, actorID: actorID || targetUserID, code: code, password: newPassword
+      });
     }
   };
 

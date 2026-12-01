@@ -304,8 +304,10 @@
     if (userTableBody) {
       if (isAdmin) {
         userTableBody.addEventListener('change', onRoleChange);
+        userTableBody.addEventListener('click', onResetPasswordClick);
       }
     }
+    if (isAdmin) initAccountTools();
 
     /* ---- 3.3 載入資料 ---- */
     loadEvents();
@@ -1122,12 +1124,12 @@
     function loadUsers() {
       var tbody = $('userTableBody');
       if (!tbody || !isAdmin) return;
-      tbody.innerHTML = loadingRow(7);
+      tbody.innerHTML = loadingRow(8);
 
       API.getUsers(user.userID).then(function (data) {
         var users = (data && data.users) || [];
         if (!users.length) {
-          tbody.innerHTML = emptyRow(7, '暫無使用者資料');
+          tbody.innerHTML = emptyRow(8, '暫無使用者資料');
           return;
         }
         tbody.innerHTML = users.map(function (u) {
@@ -1152,11 +1154,158 @@
             '<td>' + esc(u.class || '—') + '</td>' +
             '<td>' + esc(u.grade || '—') + '</td>' +
             '<td>' + esc(u.club || '—') + '</td>' +
+            '<td>' +
+              '<button type="button" class="btn btn-sm btn-outline-secondary" data-reset-pwd' +
+                ' data-id="' + esc(u.userID) + '" data-name="' + esc(u.name) + '"' +
+                ' title="寄送 Email 驗證碼並重設密碼"><i class="bi bi-key me-1"></i>重設密碼</button>' +
+            '</td>' +
           '</tr>';
         }).join('');
       }).catch(function (err) {
         showError(err);
-        tbody.innerHTML = emptyRow(7, '使用者資料載入失敗，請重新整理頁面', 'bi-exclamation-triangle');
+        tbody.innerHTML = emptyRow(8, '使用者資料載入失敗，請重新整理頁面', 'bi-exclamation-triangle');
+      });
+    }
+
+    /* ============ v1.9 帳號管理：新增用戶 / 重設密碼 ============ */
+
+    var resetTarget = null;
+
+    /** v1.9：一律用 getOrCreateInstance 取得 Modal，避免初始化順序造成 null */
+    function getModal(id) {
+      var el = $(id);
+      if (!el || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+      return bootstrap.Modal.getOrCreateInstance(el);
+    }
+
+    function initAccountTools() {
+      var btnCreateUser = $('btnCreateUser');
+      if (btnCreateUser) {
+        btnCreateUser.addEventListener('click', function () {
+          var form = $('createUserForm');
+          if (form) form.reset();
+          setHidden('cuError');
+          setHidden('cuResult');
+          var submit = $('cuSubmit');
+          if (submit) { submit.disabled = false; submit.textContent = '建立用戶'; }
+          var cuModal = getModal('createUserModal');
+          if (cuModal) cuModal.show();
+        });
+      }
+
+      var createForm = $('createUserForm');
+      if (createForm) createForm.addEventListener('submit', onSubmitCreateUser);
+
+      var resetForm = $('resetPwdForm');
+      if (resetForm) resetForm.addEventListener('submit', onSubmitResetPassword);
+    }
+
+    function setHidden(id, hidden) {
+      var el = $(id);
+      if (!el) return;
+      el.classList.toggle('d-none', hidden !== false);
+    }
+
+    function showModalError(id, message) {
+      var el = $(id);
+      if (!el) return;
+      el.textContent = message;
+      el.classList.remove('d-none');
+    }
+
+    function onSubmitCreateUser(e) {
+      e.preventDefault();
+      var studentNo = ($('cuStudentNo') && $('cuStudentNo').value || '').trim();
+      var role = $('cuRole') ? $('cuRole').value : 'Student';
+      var club = $('cuClub') ? $('cuClub').value.trim() : '';
+
+      if (!studentNo) {
+        showModalError('cuError', '請輸入學生編號');
+        return;
+      }
+      var btn = $('cuSubmit');
+      if (btn) { btn.disabled = true; btn.textContent = '建立中…'; }
+      setHidden('cuError');
+      setHidden('cuResult');
+
+      API.createUser(user.userID, studentNo, role, club).then(function (data) {
+        var d = data || {};
+        var box = $('cuResult');
+        if (box) {
+          box.innerHTML =
+            '<div class="alert alert-success mb-2"><i class="bi bi-check-circle me-1"></i>已建立使用者 <strong>' +
+              esc(d.userID) + '</strong>（' + esc(d.name) + '）</div>' +
+            '<table class="table table-sm table-bordered mb-2"><tbody>' +
+              '<tr><th class="w-25">帳號</th><td><code>' + esc(d.userID) + '</code></td></tr>' +
+              '<tr><th>初始密碼</th><td><code>' + esc(d.defaultPassword) + '</code> <span class="muted small">（只顯示一次）</span></td></tr>' +
+              '<tr><th>學校 Email</th><td>' + esc(d.email) + '</td></tr>' +
+              '<tr><th>班別 / 年級</th><td>' + esc(d.class || '—') + ' / ' + esc(d.grade || '—') + '</td></tr>' +
+            '</tbody></table>' +
+            '<details><summary class="small text-muted">等價 SQL（正式環境）</summary>' +
+              '<pre class="small bg-dark text-light rounded p-2 mt-2 mb-0">' +
+                esc(d.sql.studentLookup) + '\n' + esc(d.sql.insertUser) +
+              '</pre></details>';
+          box.classList.remove('d-none');
+        }
+        CES_UI.toast('已建立使用者 ' + d.userID + '，初始密碼只顯示一次', 'success');
+        loadUsers();
+        if (btn) { btn.disabled = false; btn.textContent = '建立用戶'; }
+      }).catch(function (err) {
+        showModalError('cuError', (err && err.message) || '建立失敗');
+        if (btn) { btn.disabled = false; btn.textContent = '建立用戶'; }
+      });
+    }
+
+    function onResetPasswordClick(e) {
+      var btn = e.target.closest('button[data-reset-pwd]');
+      if (!btn) return;
+      resetTarget = { userID: btn.dataset.id, name: btn.dataset.name || btn.dataset.id };
+      var rpModal = getModal('resetPwdModal');
+      if (!rpModal) return;
+
+      var form = $('resetPwdForm');
+      if (form) form.reset();
+      setHidden('rpError');
+      $('rpUserID').textContent = resetTarget.name + '（' + resetTarget.userID + '）';
+      $('rpEmail').textContent = '寄送中…';
+      $('rpDemoCode').textContent = '—';
+      $('rpSql').textContent = '—';
+      rpModal.show();
+
+      API.requestPasswordReset(resetTarget.userID, user.userID).then(function (data) {
+        var d = data || {};
+        $('rpEmail').textContent = d.email || '（未設定）';
+        $('rpDemoCode').textContent = d.demoCode || '（已寄出，請查看信箱）';
+        $('rpSql').textContent = (d.sql && d.sql.studentLookup ? d.sql.studentLookup + '\n' : '') +
+          (d.sql && d.sql.logReset ? d.sql.logReset : '');
+      }).catch(function (err) {
+        showModalError('rpError', (err && err.message) || '無法寄送驗證碼');
+        $('rpEmail').textContent = '（寄送失敗）';
+      });
+    }
+
+    function onSubmitResetPassword(e) {
+      e.preventDefault();
+      if (!resetTarget) return;
+      var code = ($('rpCode') && $('rpCode').value || '').trim();
+      var pwd = $('rpNewPassword') ? $('rpNewPassword').value : '';
+      var pwd2 = $('rpNewPassword2') ? $('rpNewPassword2').value : '';
+
+      setHidden('rpError');
+      if (!/^[0-9]{6}$/.test(code)) { showModalError('rpError', '請輸入 6 位數字驗證碼'); return; }
+      if (!pwd || pwd.length < 8) { showModalError('rpError', '新密碼至少 8 個字元'); return; }
+      if (pwd !== pwd2) { showModalError('rpError', '兩次輸入的新密碼不一致'); return; }
+
+      var btn = $('rpSubmit');
+      if (btn) { btn.disabled = true; btn.textContent = '重設中…'; }
+      API.confirmPasswordReset(resetTarget.userID, user.userID, code, pwd).then(function () {
+        CES_UI.toast('已重設「' + resetTarget.name + '」的密碼', 'success');
+        var m = getModal('resetPwdModal');
+        if (m) m.hide();
+      }).catch(function (err) {
+        showModalError('rpError', (err && err.message) || '重設失敗');
+      }).then(function () {
+        if (btn) { btn.disabled = false; btn.textContent = '確認重設'; }
       });
     }
 

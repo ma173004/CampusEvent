@@ -178,7 +178,12 @@
         <div class="ces-card">
           <div class="ces-card-title">
             <span><i class="bi bi-person-gear me-1"></i>使用者角色管理</span>
-            <span class="muted small">變更角色前會再次確認，且不能修改自己</span>
+            <span class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-ces-primary btn-sm" id="btnCreateUser">
+                <i class="bi bi-person-plus me-1"></i>新增用戶
+              </button>
+              <span class="muted small">變更角色前會再次確認，且不能修改自己</span>
+            </span>
           </div>
           <div class="table-responsive">
             <table class="table table-ces align-middle">
@@ -191,10 +196,11 @@
                   <th scope="col">班級</th>
                   <th scope="col">年級</th>
                   <th scope="col">學會</th>
+                  <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody id="userTableBody">
-                <tr><td colspan="7" class="text-center text-muted py-4">載入中…</td></tr>
+                <tr><td colspan="8" class="text-center text-muted py-4">載入中…</td></tr>
               </tbody>
             </table>
           </div>
@@ -358,6 +364,101 @@
           <span class="muted small me-auto">示範模式：只查詢與組裝訊息，不會真的發送 Email／SMS</span>
           <button type="button" class="btn btn-ces-ghost" data-bs-dismiss="modal">關閉</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+<!-- ===== 新增用戶（v1.9，示範學校 SQL 比對） ===== -->
+  <div class="modal fade" id="createUserModal" tabindex="-1" aria-labelledby="createUserModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="createUserModalTitle"><i class="bi bi-person-plus me-1"></i>新增用戶</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+        </div>
+        <form id="createUserForm" novalidate>
+          <div class="modal-body">
+            <div class="alert alert-info small">
+              <i class="bi bi-database me-1"></i>
+              姓名、班別、年級與 Email 一律以<strong>學校資料庫</strong>為準，不信任前端輸入；
+              初始帳號為 <code>S＋學生編號</code>，初始密碼為 <code>pw＋生日 8 碼</code>。
+            </div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="cuStudentNo" class="form-label">學生編號 <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="cuStudentNo" placeholder="例：2206" inputmode="numeric" required>
+                <div class="form-text">可輸入 2206 或 S2206（示範資料：2206 / 2207 / 2208）</div>
+              </div>
+              <div class="col-md-4">
+                <label for="cuRole" class="form-label">角色</label>
+                <select class="form-select" id="cuRole">
+                  <option value="Student" selected>學生（Student）</option>
+                  <option value="Teacher">老師（Teacher）</option>
+                  <option value="Admin">管理員（Admin）</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label for="cuClub" class="form-label">學會（選填）</label>
+                <input type="text" class="form-control" id="cuClub" placeholder="例：攝影學會">
+              </div>
+            </div>
+            <div id="cuError" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+            <div id="cuResult" class="mt-3 d-none"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+            <button type="submit" class="btn btn-ces-primary" id="cuSubmit">建立用戶</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 重設密碼（v1.9，Email 驗證碼示範） ===== -->
+  <div class="modal fade" id="resetPwdModal" tabindex="-1" aria-labelledby="resetPwdModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="resetPwdModalTitle"><i class="bi bi-key me-1"></i>重設密碼（雙重驗證）</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+        </div>
+        <form id="resetPwdForm" novalidate>
+          <div class="modal-body">
+            <p class="mb-2">使用者：<strong id="rpUserID">—</strong></p>
+            <div class="alert alert-warning small">
+              <i class="bi bi-envelope-check me-1"></i>
+              驗證碼已寄到學校 Email <strong id="rpEmail">—</strong>（示範模式：不實際寄信，驗證碼直接顯示）。
+              驗證碼 10 分鐘內有效、最多可錯 5 次。
+            </div>
+            <div class="mb-3">
+              <div class="form-text mb-1">示範驗證碼</div>
+              <code class="fs-5" id="rpDemoCode">—</code>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="rpCode" class="form-label">驗證碼 <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="rpCode" inputmode="numeric" maxlength="6" placeholder="6 位數字" required>
+              </div>
+              <div class="col-md-4">
+                <label for="rpNewPassword" class="form-label">新密碼 <span class="text-danger">*</span></label>
+                <input type="password" class="form-control" id="rpNewPassword" minlength="8" placeholder="至少 8 個字元" required>
+              </div>
+              <div class="col-md-4">
+                <label for="rpNewPassword2" class="form-label">確認新密碼 <span class="text-danger">*</span></label>
+                <input type="password" class="form-control" id="rpNewPassword2" minlength="8" placeholder="再輸入一次" required>
+              </div>
+            </div>
+            <div id="rpError" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+            <details class="mt-3">
+              <summary class="small text-muted">等價 SQL（正式環境）</summary>
+              <pre class="small bg-dark text-light rounded p-2 mt-2 mb-0" id="rpSql">—</pre>
+            </details>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+            <button type="submit" class="btn btn-ces-primary" id="rpSubmit">確認重設</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

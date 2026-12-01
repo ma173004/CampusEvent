@@ -204,3 +204,26 @@ END
 > 因為所有資料存取都收斂在 `api.js` 這一層。」
 
 > 家長通知的完整接口設計（含 SQL schema、存儲過程、eClass 洽談清單）已獨立成 [19_家校通知接口设计.md](19_家校通知接口设计.md)，並在 v1.8 以 `notifyParents` 示範模式實作。
+
+---
+
+## 九、v1.9：帳號管理用到學校 SQL 的地方
+
+```sql
+-- 新增用戶：以學生編號查姓名／班別／年級／Email（對應 09_Account.gs lookupSchoolStudent_）
+EXEC sp_get_student_profile @StudentNo = '2206';
+
+-- 建立系統帳號（初始密碼不在 SQL 明文中，由程式產生加鹽雜湊）
+INSERT INTO AppUsers (UserID, Name, Role, ClassName, Grade, Email, PasswordHash, Salt, CreatedAt)
+VALUES ('S2206', N'黃家豪', 'Student', '5A', 'S5', 's2206@school.edu.hk', '<hash>', '<salt>', GETDATE());
+
+-- 重設密碼紀錄（稽核用；驗證碼本身只存雜湊於快取）
+INSERT INTO PasswordResetLog (UserID, RequestedBy, Channel, CodeHash, ExpiresAt, Attempts, Status)
+VALUES ('S2206', 'U001', 'email', '<codeHash>', DATEADD(MINUTE, 10, GETDATE()), 0, 'pending');
+```
+
+要點：
+
+- **生日不落地**：只用來推導初始密碼 `pw+生日`，不寫進資料表；正式系統建議改成一次性隨機密碼。
+- **驗證碼不落地**：只把 `SHA256(salt:code)` 放快取，過期即失效。
+- **可稽核**：正式環境把 `PasswordResetLog` 寫進學校 SQL，管理員可查誰在何時為誰重設。

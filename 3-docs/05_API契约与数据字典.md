@@ -769,3 +769,54 @@ v1.8 起改為 `requireOperator_(['Teacher','Admin'])`（`05_Stats.gs:30`）。�
 - **需要重新部署 GAS**（新增 `exportReport`／`notifyParents` 兩個 action、`getDashboardStats` 權限變更）
 - **不需要**重跑 `setupDatabase()`；若要示範家長通知，可在 `Parents` 工作表加測試資料（或使用 mock 內建 `PARENTS`）
 - `?action=health` 應回 `"1.8"`
+---
+
+## 十四、v1.9 变更（帳號管理：新增用戶、Email 驗證碼重設密碼）
+
+> v1.9 新增 3 個 action、**Users 表沒有新增欄位**（沿用 v1.6 的 `PasswordHash` / `Salt`）。
+> 前端新增「新增用戶」「重設密碼」按鈕與 2 個彈窗；GAS 需重新部署（health 應回 `1.9`）。
+
+### 14.1 `createUser`（POST，只限 Admin）
+
+| 參數 | 必填 | 說明 |
+| --- | --- | --- |
+| `userID` | ✔ | 操作者（Admin） |
+| `studentNo` | ✔ | 學生編號，可輸入 `2206` 或 `S2206`（去前導 S，須 4 位數字） |
+| `role` | | `Student`（預設）／`Teacher`／`Admin` |
+| `club` | | 學會（選填） |
+
+規則：
+- 姓名、班別、年級、Email、生日 **一律以學校資料庫為準**，不接受前端輸入。
+- 帳號 = `S` + 學生編號；初始密碼 = `pw` + 生日 8 碼（例 `2010-03-14` → `pw20100314`），**只用來算雜湊，不落表**。
+- 錯誤：`NOT_FOUND`（查無學生，附 `sql.statement`）／`ALREADY_EXISTS`／`VALIDATION_ERROR`／`NOT_AUTHORIZED`。
+- 回應：`{userID, name, role, class, grade, email(遮罩), defaultPassword, note, sql:{studentLookup, insertUser}}`
+  （`defaultPassword` 只在此時回傳一次）
+
+### 14.2 `requestPasswordReset`（GET，Admin 或本人）
+
+參數：`userID`（要重設的人）、`actorID`（操作者，預設同 `userID`）。
+回應：`{userID, email(遮罩), expireMinutes:10, attemptsLeft:5, demoCode, mailSent, note, sql:{studentLookup, logReset}}`
+- 正式版：`demoCode` 移除，改用 `sendMailSafe_()` 寄到學校 Email。
+- 驗證碼存 `CacheService`，鍵 `reset_code_<userID>`，值是**驗證碼的雜湊**，TTL 600 秒。
+- 錯誤：`NOT_FOUND`／`NOT_AUTHORIZED`（非本人且非 Admin）／`VALIDATION_ERROR`（無 Email）。
+
+### 14.3 `confirmPasswordReset`（POST，Admin 或本人）
+
+參數：`userID`、`actorID`、`code`（6 位數字）、`password`（新密碼，≥ 8 字元且不可等於帳號）。
+- 成功：更新 `PasswordHash` / `Salt`、清空快取，回應 `{userID, note, sql:{update}}`。
+- 錯誤：`CODE_EXPIRED`（過期或已用過）／`TOO_MANY_ATTEMPTS`（錯 5 次）／`VALIDATION_ERROR`（格式或驗證碼錯，附 `attemptsLeft`）／`NOT_AUTHORIZED`。
+
+### 14.4 學校 SQL 假調用（示範）
+
+`2-backend/09_Account.gs` 的 `lookupSchoolStudent_()` 目前用 `SCHOOL_STUDENTS_DEMO_`（2206 黃家豪 5A、2207 李美玲 5B、2208 陳志強 4A）模擬，等價 SQL：
+
+```sql
+EXEC sp_get_student_profile @StudentNo = '2206';
+-- 回傳 studentNo, name, className, grade, birthday, email
+```
+
+### 14.5 部署與測試
+
+- 重新部署 GAS（不必重跑 `setupDatabase()`；Users 表欄位不變）。
+- `?action=health` 應回 `{"version":"1.9"}`。
+- e2e：132 項（Chrome 與 Edge 各 132/132），其中 #120–132 為 v1.9 測試。
