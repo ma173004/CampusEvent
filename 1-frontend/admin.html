@@ -66,6 +66,12 @@
           <i class="bi bi-person-gear"></i> 權限管理
         </button>
       </li>
+      <li class="nav-item" role="presentation" id="tabNavApi">
+        <button class="nav-link" id="tabBtnApi" data-bs-toggle="tab" data-bs-target="#tab-api"
+          type="button" role="tab" aria-controls="tab-api" aria-selected="false">
+          <i class="bi bi-diagram-3"></i> 接口說明
+        </button>
+      </li>
     </ul>
 
     <div class="tab-content" id="adminTabsContent">
@@ -236,6 +242,40 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+      <!-- ===== Tab 4：接口說明（v1.12）===== -->
+      <div class="tab-pane fade" id="tab-api" role="tabpanel" aria-labelledby="tabBtnApi">
+        <div class="ces-card">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h2 class="h6 mb-0"><i class="bi bi-diagram-3 me-2"></i>API 接口說明</h2>
+            <span class="text-muted small ms-auto" id="apiSpecCount"></span>
+          </div>
+          <div class="alert alert-info py-2 small mb-3">
+            <i class="bi bi-info-circle me-1"></i>
+            所有接口共用同一個網址（GAS Web App 的 <code>/exec</code>）與同一種回應格式
+            <code>{ success, data }</code>；GET 用查詢字串、POST 用 JSON body。
+            完整欄位級說明見 <code>3-docs/22_API接口手册.md</code>。
+          </div>
+          <div class="table-responsive">
+            <table class="table table-ces table-sm align-middle">
+              <thead>
+                <tr>
+                  <th scope="col" style="width:11rem">接口 action</th>
+                  <th scope="col">用途</th>
+                  <th scope="col" style="width:9rem">誰能呼叫</th>
+                  <th scope="col">主要參數</th>
+                  <th scope="col">回傳重點</th>
+                </tr>
+              </thead>
+              <tbody id="apiSpecTable">
+                <tr><td colspan="5" class="text-center text-muted py-4">載入中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted small mb-0">
+            想自己驗證：POST <code>{ "action": "health" }</code> 到同一個網址，回傳的 <code>version</code> 應與 README 一致。
+          </p>
         </div>
       </div>
     </div>

@@ -23,6 +23,175 @@
 
   function esc(v) { return CES_UI.escapeHtml(v); }
 
+  /* ---------- 1b. API 接口說明（v1.12，只給管理員分頁） ---------- */
+  var API_SPECS = [
+  [
+    'health',
+    '健康檢查（版本／時間）',
+    '公開',
+    '—',
+    'ok、time、version'
+  ],
+  [
+    'login',
+    '登入（加鹽雜湊比對、鎖定、隱私同意）',
+    '公開',
+    'userID、password、agreePrivacy',
+    'user、now'
+  ],
+  [
+    'getEvents',
+    '活動列表（名額／資格／我的狀態）',
+    '已登入',
+    'userID、sort',
+    'events[]、now'
+  ],
+  [
+    'getEvent',
+    '單一活動詳情',
+    '已登入',
+    'userID、eventID',
+    'event'
+  ],
+  [
+    'getCalendarData',
+    '月曆資料（活動＋紅日＋now）',
+    '已登入',
+    'userID',
+    'events[]、holidays[]、now'
+  ],
+  [
+    'registerEvent',
+    '報名／候補（撞期需 confirm）',
+    '學生',
+    'userID、eventID、confirm',
+    'status、promoted'
+  ],
+  [
+    'cancelRegistration',
+    '取消報名（自動遞補候補）',
+    '學生',
+    'userID、eventID',
+    'status、promoted'
+  ],
+  [
+    'manageEvent',
+    '活動新增／修改／取消（含必須參加自動報名）',
+    '老師、管理員',
+    'userID、action、payload',
+    'event、autoEnrolled'
+  ],
+  [
+    'getParticipantList',
+    '確認名單與候補名單',
+    '老師（本人活動）、管理員',
+    'userID、eventID',
+    'confirmed[]、waitlist[]'
+  ],
+  [
+    'markAttendance',
+    '標記／取消出席（未開始不可點名）',
+    '老師（本人活動）、管理員',
+    'userID、eventID、targetUserID、attended',
+    'confirmed[]'
+  ],
+  [
+    'previewEligibility',
+    '資格人數即時預覽（同欄 OR、跨欄 AND）',
+    '老師、管理員',
+    'userID、classes、grades、clubs、requireOfficer',
+    'count、students、rule、text'
+  ],
+  [
+    'getDashboardStats',
+    '儀表板統計（出席率只計已開始）',
+    '老師、管理員',
+    'userID',
+    'totals、byClass、byCategory、byEvent'
+  ],
+  [
+    'exportReport',
+    '匯出 CSV（名單／活動統計）',
+    '老師（本人活動）、管理員',
+    'userID、type、eventID',
+    'filename、csv、rows'
+  ],
+  [
+    'notifyParents',
+    '家長通知預覽（讀 Parents 工作表，示範不發送）',
+    '老師（本人活動）、管理員',
+    'userID、eventID、channel',
+    'recipients[]、sql、source'
+  ],
+  [
+    'getUsers',
+    '使用者清單',
+    '管理員',
+    'userID',
+    'users[]'
+  ],
+  [
+    'updateUserRole',
+    '調整角色（不能改自己）',
+    '管理員',
+    'userID、targetUserID、role',
+    'user'
+  ],
+  [
+    'createUser',
+    '新增用戶（查學校資料、S+學號、初始密碼）',
+    '管理員',
+    'userID、studentNo、role、club',
+    'userID、defaultPassword、sql'
+  ],
+  [
+    'requestPasswordReset',
+    '申請重設密碼（寄 6 位驗證碼）',
+    '本人或管理員',
+    'targetUserID、actorID',
+    'demoCode、email、expireMinutes'
+  ],
+  [
+    'confirmPasswordReset',
+    '用驗證碼設定新密碼',
+    '本人或管理員',
+    'targetUserID、actorID、code、newPassword',
+    'ok、attemptsLeft'
+  ],
+  [
+    'setUserStatus',
+    '停用／啟用帳號',
+    '管理員',
+    'userID、targetUserID、status',
+    'userID、status'
+  ],
+  [
+    'deleteUser',
+    '軟刪除帳號（保留紀錄）',
+    '管理員',
+    'userID、targetUserID',
+    'userID、deleted'
+  ],
+  [
+    'importStudents',
+    '批次匯入新生（SQL／CSV）',
+    '管理員',
+    'userID、source、text',
+    'created[]、skipped、errors'
+  ]
+];
+
+  function initApiSpecTab() {
+    var tbody = $('apiSpecTable');
+    if (!tbody) return;
+    tbody.innerHTML = API_SPECS.map(function (r) {
+      return '<tr><td><code>' + esc(r[0]) + '</code></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) +
+        '</td><td class="small">' + esc(r[3]) + '</td><td class="small">' + esc(r[4]) + '</td></tr>';
+    }).join('');
+    var count = $('apiSpecCount');
+    if (count) count.textContent = '共 ' + API_SPECS.length + ' 個接口';
+  }
+
   /** 後端錯誤統一 toast；NETWORK_ERROR 補上本機 mock server 提示 */
   function showError(err) {
     var msg = (err && err.message) ? err.message : '操作失敗，請稍後再試';
@@ -225,6 +394,8 @@
     if (!isAdmin) {
       var navUsers = $('tabNavUsers');
       if (navUsers) navUsers.classList.add('d-none');
+      var navApi = $('tabNavApi');
+      if (navApi) navApi.classList.add('d-none');
     }
 
     /* ---- 3.2 事件綁定（全部 addEventListener，無內聯 onclick） ---- */
@@ -338,6 +509,7 @@
       initAccountTools();
       initImportTools();
       initDemoMode();
+      initApiSpecTab();
     }
 
     /* ---- 3.3 載入資料 ---- */

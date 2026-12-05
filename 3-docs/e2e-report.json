@@ -1,5 +1,5 @@
 {
-  "summary": "155/155",
+  "summary": "158/158",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -85,7 +85,7 @@
     {
       "name": "admin(T001): 活動表格",
       "pass": true,
-      "detail": "23 列; tabs=[\"活動管理\",\"報名與點名\",\"權限管理\"]"
+      "detail": "24 列; tabs=[\"活動管理\",\"報名與點名\",\"權限管理\",\"接口說明\"]"
     },
     {
       "name": "admin(T001): 老師隱藏權限管理 Tab",
@@ -103,12 +103,12 @@
     {
       "name": "admin(T001): 報名與點名 Tab",
       "pass": true,
-      "detail": "clicked:報名與點名 列=23 出席按鈕=0"
+      "detail": "clicked:報名與點名 列=24 出席按鈕=0"
     },
     {
       "name": "admin(U001): 權限管理 Tab",
       "pass": true,
-      "detail": "30 用戶列, 下拉=8"
+      "detail": "52 用戶列, 下拉=8"
     },
     {
       "name": "admin(U001): 無 JS 錯誤",
@@ -181,7 +181,7 @@
     {
       "name": "v1.1 後台: 已開始活動可點名",
       "pass": true,
-      "detail": "按鈕=5 名單列=31 提示=必須參加：此活動已自動為合資格學生報名，請於活動開始後為出席者點名。"
+      "detail": "按鈕=5 名單列=53 提示=必須參加：此活動已自動為合資格學生報名，請於活動開始後為出席者點名。"
     },
     {
       "name": "v1.1 後台: 無 JS 錯誤",
@@ -773,6 +773,24 @@
       "name": "v1.11: sms 渠道只帶遮罩電話、不帶 Email",
       "pass": true,
       "detail": "****4567"
+    },
+    {
+      "name": "v1.12: 管理員「接口說明」分頁列出 22 個接口",
+      "pass": true,
+      "detail": {
+        "rows": 22,
+        "visible": true
+      }
+    },
+    {
+      "name": "v1.12: 接口表含用途欄與筆數提示",
+      "pass": true,
+      "detail": "health\t健康檢查（版本／時間）\t公開\t—\tok、time、ver ion"
+    },
+    {
+      "name": "v1.12: 老師看不到「接口說明」分頁",
+      "pass": true,
+      "detail": "d-none"
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",
