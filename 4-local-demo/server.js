@@ -20,7 +20,7 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.11';
+var VERSION = '1.14';
 
 /* -----------------------------------------------------------------------------
  * v1.9（帳號管理示範）用的「學校 SQL」假資料與驗證碼快取
@@ -308,7 +308,10 @@ function createSeedData() {
     { date: '2027-01-01', name: '元旦' }
   ];
 
-  return { users: users, events: events, registrations: registrations, holidays: holidays, parents: seedParents() };
+  return {
+    users: users, events: events, registrations: registrations, holidays: holidays,
+    parents: seedParents(), notifications: []   // v1.14：NotificationLog
+  };
 }
 
 function seedEvent(eventID, name, category, location, regStart, regEnd, eventStart, eventEnd,
@@ -325,7 +328,11 @@ function seedEvent(eventID, name, category, location, regStart, regEnd, eventSta
 }
 
 function seedReg(regID, eventID, userID, status, attended, regTime) {
-  return { regID: regID, eventID: eventID, userID: userID, status: status, attended: attended, regTime: regTime };
+  return {
+    regID: regID, eventID: eventID, userID: userID, status: status, attended: attended, regTime: regTime,
+    // v1.14：未出席跟進（待跟進／已通知／請假／豁免）
+    followUp: '待跟進', followUpNote: '', notifiedAt: ''
+  };
 }
 
 /** 内存数据库：进程启动时 seed 一次，重启即重置 */
@@ -1300,6 +1307,200 @@ ACTIONS.notifyParents = function (p) {
   });
 };
 
+/* =============================================================================
+ * v1.14 未出席管理（契约第十八节）
+ * =========================================================================== */
+
+var ABSENCE_STATUSES = ['待跟進', '已通知', '請假', '豁免'];
+
+/** 未出席定義：Confirmed 且 Attended != Yes；可排除已請假／已豁免 */
+function absentRegsFor(eventID, excludeFollowUps) {
+  return DATA.registrations.filter(function (r) {
+    if (r.eventID !== eventID) return false;
+    if (r.status !== 'Confirmed') return false;
+    if (r.attended === 'Yes') return false;
+    if (excludeFollowUps && excludeFollowUps.indexOf(r.followUp || '') >= 0) return false;
+    return true;
+  }).sort(sortByRegTime);
+}
+
+function parentOf(userID) {
+  var map = readParentsMap();
+  return map[userID] || { parentName: '（未登記）', email: '', phone: '' };
+}
+
+function buildAbsentee(r, ev) {
+  var u = getUser(r.userID) || {};
+  var par = parentOf(r.userID);
+  return {
+    userID: r.userID,
+    studentName: u.name || '',
+    class: u.class || '',
+    grade: u.grade || '',
+    eventID: ev.eventID,
+    eventName: ev.name,
+    eventEnd: ev.eventEnd,
+    attended: r.attended || 'No',
+    followUp: r.followUp || '待跟進',
+    followUpNote: r.followUpNote || '',
+    notifiedAt: r.notifiedAt || '',
+    parentName: par.parentName,
+    parentEmail: par.email,
+    parentPhone: maskPhone(par.phone)
+  };
+}
+
+function absenceSqlPreview_(ev) {
+  return {
+    dialect: 'T-SQL',
+    procedure: 'sp_get_absentees',
+    statement: "EXEC sp_get_absentees @EventID = '" + ev.eventID + "';",
+    deliveryProcedure: 'sp_send_absence_notice',
+    deliveryStatement: "EXEC sp_send_absence_notice @EventID = '" + ev.eventID + "', @Channel = 'both';",
+    logStatement: "INSERT INTO NotificationLog (LogID, EventID, UserID, Target, Channel, SentAt, Status, Note) VALUES (...);",
+    note: '正式環境由學校 SQL Server 以 StudentID／EventID 取未出席名單與家長聯絡資料，再由學校通訊閘道發送；本機示範以記憶體資料模擬。'
+  };
+}
+
+/* 18.1 getAbsenceList (GET)：老師看自己負責的已結束活動，管理員看全部 */
+ACTIONS.getAbsenceList = function (p) {
+  var operator = requireOperator(p.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+  var now = nowStr();
+
+  if (p.eventID) {
+    var ev = requireEvent(p.eventID);
+    requireHostOrAdmin(operator, ev);
+    if (String(ev.eventEnd) > now) {
+      fail('EVENT_NOT_ENDED', '活動尚未結束，無法進行未出席跟進');
+    }
+    var absent = absentRegsFor(ev.eventID).map(function (r) { return buildAbsentee(r, ev); });
+    var logs = (DATA.notifications || []).filter(function (l) { return l.eventID === ev.eventID; });
+    return ok({
+      now: now,
+      event: { eventID: ev.eventID, name: ev.name, eventStart: ev.eventStart, eventEnd: ev.eventEnd, location: ev.location },
+      summary: {
+        absent: absent.length,
+        notified: absent.filter(function (a) { return a.followUp === '已通知'; }).length,
+        pending: absent.filter(function (a) { return a.followUp === '待跟進'; }).length,
+        leave: absent.filter(function (a) { return a.followUp === '請假'; }).length,
+        exempt: absent.filter(function (a) { return a.followUp === '豁免'; }).length,
+        logCount: logs.length
+      },
+      absentees: absent,
+      log: logs.slice().sort(function (a, b) { return String(b.sentAt).localeCompare(String(a.sentAt)); }),
+      sql: absenceSqlPreview_(ev),
+      statusOptions: ABSENCE_STATUSES
+    });
+  }
+
+  var ended = DATA.events.filter(function (ev) {
+    if (ev.status !== 'Active') return false;
+    if (!ev.eventEnd || String(ev.eventEnd) > now) return false;
+    if (operator.role !== 'Admin') return ev.hostID === operator.userID;
+    return true;
+  }).sort(function (a, b) { return String(b.eventEnd).localeCompare(String(a.eventEnd)); });
+
+  var rows = ended.map(function (ev) {
+    var absent = absentRegsFor(ev.eventID);
+    var done = absent.filter(function (r) { return r.followUp === '已通知'; }).length;
+    return {
+      eventID: ev.eventID, name: ev.name, eventStart: ev.eventStart, eventEnd: ev.eventEnd, location: ev.location,
+      absent: absent.length, notified: done,
+      pending: absent.filter(function (r) { return (r.followUp || '待跟進') === '待跟進'; }).length
+    };
+  });
+
+  return ok({
+    now: now,
+    events: rows,
+    summary: {
+      endedEvents: rows.length,
+      absentTotal: rows.reduce(function (s, r) { return s + r.absent; }, 0),
+      notifiedTotal: rows.reduce(function (s, r) { return s + r.notified; }, 0)
+    }
+  });
+};
+
+/* 18.2 notifyAbsentees (POST)：模擬發送「學生 Email ＋ 家長 Email／SMS」雙重通知 */
+ACTIONS.notifyAbsentees = function (p) {
+  var operator = requireOperator(p.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+  var ev = requireEvent(p.eventID);
+  requireHostOrAdmin(operator, ev);
+  var now = nowStr();
+  if (String(ev.eventEnd) > now) fail('EVENT_NOT_ENDED', '活動尚未結束，無法通知未出席者');
+
+  var channel = String(p.channel == null ? '' : p.channel).trim().toLowerCase() || 'both';
+  if (['email', 'sms', 'both'].indexOf(channel) < 0) fail('VALIDATION_ERROR', 'channel 只接受 email、sms 或 both');
+
+  // v1.14：預設不重複通知「已通知」者；resend=true 可強制重寄
+  var resend = p.resend === true || p.resend === 'true' || p.resend === 1 || p.resend === '1';
+  var exclude = resend ? ['請假', '豁免'] : ['已通知', '請假', '豁免'];
+  var absent = absentRegsFor(ev.eventID, exclude);
+  if (absent.length === 0) {
+    fail('NOTHING_TO_NOTIFY', resend
+      ? '沒有需要通知的未出席者（已請假／已豁免者不列入）'
+      : '沒有需要通知的未出席者（已請假／已豁免／已通知者不列入，如需重寄請加 resend=true）');
+  }
+
+  var stamp = now;
+  var deliveries = [];
+  var notified = [];
+
+  absent.forEach(function (r) {
+    var u = getUser(r.userID) || {};
+    var par = parentOf(r.userID);
+    var label = (u.name || r.userID) + '（' + (u.class || '') + '）';
+    var body = '【未出席通知】' + (u.name || r.userID) + ' 於 ' + ev.eventStart + ' 至 ' + ev.eventEnd +
+      ' 的「' + ev.name + '」未有出席紀錄。如屬請假或特殊情況，請於 3 個工作天內回覆負責老師（' + ev.hostID + '）。';
+
+    if (channel === 'email' || channel === 'both') {
+      deliveries.push({ userID: r.userID, target: 'Student', channel: 'Email', to: u.email || '', subject: '【未出席通知】' + ev.name, body: body });
+      deliveries.push({ userID: r.userID, target: 'Parent', channel: 'Email', to: par.email || '', subject: '【未出席通知】' + ev.name, body: body });
+    }
+    if (channel === 'sms' || channel === 'both') {
+      deliveries.push({ userID: r.userID, target: 'Parent', channel: 'SMS', to: maskPhone(par.phone), subject: '', body: body });
+    }
+
+    var logRows = deliveries.filter(function (d) { return d.userID === r.userID; }).map(function (d) {
+      return { logID: 'N' + Date.now().toString().slice(-8) + Math.random().toString(36).slice(2, 6).toUpperCase(), eventID: ev.eventID, userID: r.userID, target: d.target, channel: d.channel, sentAt: stamp, status: 'Sent', note: '示範模式（未實際送出）' };
+    });
+    (DATA.notifications || (DATA.notifications = [])).push.apply(DATA.notifications, logRows);
+    r.followUp = '已通知';
+    r.notifiedAt = stamp;
+    r.followUpNote = r.followUpNote || ('已發送 ' + channel + '（學生＋家長）');
+    notified.push({ userID: r.userID, name: u.name || '', class: u.class || '', parentName: par.parentName, parentEmail: par.email, parentPhone: maskPhone(par.phone), label: label });
+  });
+
+  return ok({
+    mode: 'demo',
+    channel: channel,
+    event: { eventID: ev.eventID, name: ev.name, eventEnd: ev.eventEnd },
+    summary: { absent: absent.length, notifiedUsers: notified.length, deliveries: deliveries.length, logRows: DATA.notifications.length },
+    notified: notified,
+    deliveries: deliveries,
+    sql: absenceSqlPreview_(ev),
+    note: '示範模式：只組裝訊息與寫入 NotificationLog，不實際發送 Email／SMS。正式發送由 06_Triggers.gs 的送信函式或學校通訊閘道處理。'
+  });
+};
+
+/* 18.3 setAbsenceFollowUp (POST)：更新跟進狀態與備註 */
+ACTIONS.setAbsenceFollowUp = function (p) {
+  var operator = requireOperator(p.userID, ['Teacher', 'Admin'], '未授權的操作（只限老師或管理員）');
+  var ev = requireEvent(p.eventID);
+  requireHostOrAdmin(operator, ev);
+  var userID = String(p.targetUserID == null ? '' : p.targetUserID).trim();
+  if (!userID) fail('INVALID_PARAM', '缺少參數：targetUserID');
+  var status = String(p.status == null ? '' : p.status).trim();
+  if (ABSENCE_STATUSES.indexOf(status) < 0) fail('VALIDATION_ERROR', 'status 只接受：' + ABSENCE_STATUSES.join('、'));
+  var reg = DATA.registrations.filter(function (r) {
+    return r.eventID === ev.eventID && r.userID === userID && r.status === 'Confirmed';
+  })[0];
+  if (!reg) fail('NOT_FOUND', '找不到此活動的報名紀錄');
+  reg.followUp = status;
+  reg.followUpNote = String(p.note == null ? '' : p.note).trim();
+  return ok({ eventID: ev.eventID, userID: userID, followUp: reg.followUp, followUpNote: reg.followUpNote });
+};
+
 /* 3.10 getDashboardStats (GET) */
 ACTIONS.getDashboardStats = function (p) {
   /* v1.8：與 GAS 同步，統計只限教師／管理員 */
@@ -1762,6 +1963,7 @@ ACTIONS.__dbcheck = function () {
   return ok({
     users: DATA.users.length,
     parents: (DATA.parents || []).length,
+    notifications: (DATA.notifications || []).length,
     plaintextPasswords: plaintext,
     hashedUsers: hashed,
     sample: {
