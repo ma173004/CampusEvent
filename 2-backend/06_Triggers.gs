@@ -34,8 +34,17 @@ function installDailyTrigger() {
     .inTimezone(CONFIG.TIMEZONE)
     .create();
 
-  Logger.log('已安裝每日 08:00 提醒觸發器（時區：%s）。', CONFIG.TIMEZONE);
-  return 'installDailyTrigger OK';
+  // v1.14：未出席自動通知（活動結束後 24 小時內）
+  ScriptApp.newTrigger('sendAbsenceNotifications')
+    .timeBased()
+    .atHour(8)
+    .nearMinute(0)
+    .everyDays(1)
+    .inTimezone(CONFIG.TIMEZONE)
+    .create();
+
+  Logger.log('已安裝每日 08:00 提醒觸發器與未出席通知觸發器（時區：%s）。', CONFIG.TIMEZONE);
+  return 'installDailyTrigger OK（提醒 + 未出席通知）';
 }
 
 /**
@@ -118,4 +127,13 @@ function closeExpiredEvents() {
 
   Logger.log('closeExpiredEvents 完成：過期仍 Active 的活動 %s 個（依契約保持 Active）。', expired);
   return 'closeExpiredEvents OK（expired=' + expired + '）';
+}
+
+/**
+ * 未出席自動通知（v1.14 觸發器入口，也可手動執行測試）。
+ * 活動結束後 24 小時內，對未出席者發送 學生 Email ＋ 家長 Email／SMS。
+ * 詳見 09_Absence.gs 的 autoNotifyAbsentees_。
+ */
+function sendAbsenceNotifications() {
+  return autoNotifyAbsentees_();
 }

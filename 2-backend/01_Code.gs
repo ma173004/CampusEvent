@@ -111,6 +111,11 @@ function handleRequest_(params) {
       case 'deleteUser': result = deleteUser_(params); break;
       case 'importStudents': result = importStudents_(params); break;
 
+      // v1.14（未出席管理）
+      case 'getAbsenceList': result = getAbsenceList_(params); break;
+      case 'notifyAbsentees': result = notifyAbsentees_(params); break;
+      case 'setAbsenceFollowUp': result = setAbsenceFollowUp_(params); break;
+
       // 3.13（健康检查）
       case 'health': result = health_(); break;
 

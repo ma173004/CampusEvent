@@ -178,6 +178,27 @@
     '管理員',
     'userID、source、text',
     'created[]、skipped、errors'
+  ],
+  [
+    'getAbsenceList',
+    '未出席名單與通知紀錄（v1.14）',
+    '老師、管理員',
+    'userID、eventID',
+    'events[]、absentees[]、log[]、summary'
+  ],
+  [
+    'notifyAbsentees',
+    '通知未出席者：學生 Email＋家長 Email／SMS',
+    '老師、管理員',
+    'userID、eventID、channel、resend',
+    'notifiedUsers、deliveries[]、log[]'
+  ],
+  [
+    'setAbsenceFollowUp',
+    '設定未出席跟進狀態（待跟進／已通知／請假／豁免）',
+    '老師、管理員',
+    'userID、eventID、targetUserID、status、note',
+    'followUp、followUpNote'
   ]
 ];
 
@@ -1564,6 +1585,197 @@
       });
     }
   }
+
+    /* ---- 3.9 v1.14：未出席管理 ---- */
+    var absenceEvents = [];
+    var absenceCurrent = null;
+
+    var absenceSel = $('absenceEventSelect');
+
+    function fmtAbsentTime(s) { return s || '—'; }
+
+    function loadAbsenceList() {
+      if (!absenceSel) return;
+      API.getAbsenceList(user.userID).then(function (data) {
+        absenceEvents = (data && data.events) || [];
+        var keep = absenceSel.value;
+        absenceSel.innerHTML = absenceEvents.length
+          ? absenceEvents.map(function (e) {
+              return '<option value="' + esc(e.eventID) + '">' +
+                esc(e.name) + '（' + esc(e.eventEnd) + '，未出席 ' + e.absent + ' 人）</option>';
+            }).join('')
+          : '<option value="">（沒有已結束的活動）</option>';
+        if (keep && absenceEvents.some(function (e) { return e.eventID === keep; })) absenceSel.value = keep;
+        if (absenceSel.value) loadAbsenceDetail(absenceSel.value);
+        else renderAbsenceEmpty();
+      }).catch(showError);
+    }
+
+    function renderAbsenceEmpty() {
+      var tbody = $('absenceTableBody');
+      if (tbody) tbody.innerHTML = '';
+      $('absenceSummary').innerHTML = '';
+      setAbsenceAlert('');
+      var empty = $('absenceEmpty');
+      if (empty) empty.classList.remove('d-none');
+      setAbsenceLog([]);
+    }
+
+    function setAbsenceAlert(msg) {
+      var box = $('absenceAlert');
+      if (!box) return;
+      box.textContent = msg || '';
+      box.classList.toggle('d-none', !msg);
+    }
+
+    function statCard(value, label, sub, color) {
+      return '<div class="ces-stat ' + (color || '') + '">' +
+        '<div class="ces-stat-value">' + esc(String(value)) + '</div>' +
+        '<div class="ces-stat-label">' + esc(label) + '</div>' +
+        (sub ? '<div class="ces-stat-sub">' + esc(sub) + '</div>' : '') +
+        '</div>';
+    }
+
+    function loadAbsenceDetail(eventID) {
+      if (!eventID) return;
+      API.getAbsenceList(user.userID, eventID).then(function (data) {
+        absenceCurrent = data || {};
+        renderAbsence(absenceCurrent);
+      }).catch(showError);
+    }
+
+    function renderAbsence(d) {
+      var sum = d.summary || {};
+      var host = $('absenceSummary');
+      if (host) {
+        host.innerHTML =
+          statCard(sum.absent || 0, '未出席人數', '已確認但未點名出席', 'stat-red') +
+          statCard(sum.pending || 0, '待跟進', '尚未發送通知', 'stat-amber') +
+          statCard(sum.notified || 0, '已通知', '已寄 Email／SMS', 'stat-green') +
+          statCard((sum.leave || 0) + ' / ' + (sum.exempt || 0), '請假 / 豁免', '不列入通知', '');
+      }
+
+      setAbsenceAlert('');
+      var tbody = $('absenceTableBody');
+      var absentees = d.absentees || [];
+      if (tbody) {
+        tbody.innerHTML = absentees.map(function (a) {
+          return '<tr>' +
+            '<td><span class="tag-soft">' + esc(a.userID) + '</span></td>' +
+            '<td>' + esc(a.studentName) + '</td>' +
+            '<td>' + esc(a.class || '—') + '</td>' +
+            '<td>' + esc(a.grade || '—') + '</td>' +
+            '<td>' + esc(a.parentName || '（未登記）') + '</td>' +
+            '<td class="small">' + esc(a.parentEmail || '—') + '</td>' +
+            '<td class="small">' + esc(a.parentPhone || '—') + '</td>' +
+            '<td>' +
+              '<select class="form-select form-select-sm" data-absence-status="1" data-id="' + esc(a.userID) + '" style="min-width:110px">' +
+                ['待跟進', '已通知', '請假', '豁免'].map(function (s) {
+                  return '<option value="' + s + '"' + (a.followUp === s ? ' selected' : '') + '>' + s + '</option>';
+                }).join('') +
+              '</select>' +
+            '</td>' +
+            '<td class="small">' + esc(a.notifiedAt || '—') + '</td>' +
+            '</tr>';
+        }).join('');
+      }
+      var empty = $('absenceEmpty');
+      if (empty) empty.classList.toggle('d-none', absentees.length > 0);
+
+      setAbsenceLog(d.log || [], d.sql);
+    }
+
+    function setAbsenceLog(rows, sql) {
+      var tbody = $('absenceLogBody');
+      var count = $('absenceLogCount');
+      if (tbody) {
+        tbody.innerHTML = (rows || []).map(function (l) {
+          return '<tr>' +
+            '<td class="small">' + esc(l.sentAt) + '</td>' +
+            '<td><span class="tag-soft">' + esc(l.userID) + '</span></td>' +
+            '<td>' + esc(l.target === 'Parent' ? '家長' : '學生') + '</td>' +
+            '<td>' + esc(l.channel) + '</td>' +
+            '<td>' + esc(l.status) + '</td>' +
+            '<td class="small text-muted">' + esc(l.note || '') + '</td>' +
+            '</tr>';
+        }).join('');
+      }
+      if (count) count.textContent = (rows && rows.length ? '共 ' + rows.length + ' 筆' : '');
+      var empty = $('absenceLogEmpty');
+      if (empty) empty.classList.toggle('d-none', !!(rows && rows.length));
+      if (sql) {
+        var box = $('absenceSql');
+        if (box) box.textContent = [sql.statement, sql.deliveryStatement, sql.logStatement].filter(Boolean).join('\n');
+      }
+    }
+
+    function exportAbsenceCsv(d) {
+      var rows = [['活動編號', '活動名稱', '學號', '姓名', '班級', '年級', '家長', '家長Email', '家長電話', '跟進狀態', '通知時間', '備註']];
+      (d.absentees || []).forEach(function (a) {
+        rows.push([d.event.eventID, d.event.name, a.userID, a.studentName, a.class, a.grade,
+          a.parentName, a.parentEmail, a.parentPhone, a.followUp, a.notifiedAt, a.followUpNote]);
+      });
+      var csv = rows.map(function (r) {
+        return r.map(function (c) {
+          c = String(c == null ? '' : c);
+          return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
+        }).join(',');
+      }).join('\r\n');
+      downloadCsv('absence_' + (d.event ? d.event.eventID : 'all') + '.csv', '\ufeff' + csv);
+      CES_UI.toast('已匯出 ' + (d.absentees || []).length + ' 位未出席學生', 'success');
+    }
+
+    if (absenceSel) {
+      absenceSel.addEventListener('change', function () { loadAbsenceDetail(absenceSel.value); });
+      loadAbsenceList();
+
+      var btnNotifyAbs = $('btnNotifyAbsentees');
+      if (btnNotifyAbs) {
+        btnNotifyAbs.addEventListener('click', function () {
+          var evID = absenceSel.value;
+          if (!evID) return;
+          var btn = this;
+          btn.disabled = true;
+          setAbsenceAlert('');
+          API.notifyAbsentees(user.userID, evID, ($('absenceChannel') || {}).value || 'both', false).then(function (data) {
+            var s = (data && data.summary) || {};
+            CES_UI.banner('已通知 ' + (s.notifiedUsers || 0) + ' 位未出席學生（' + (s.deliveries || 0) + ' 筆送達，示範模式）', 'success');
+            loadAbsenceDetail(evID);
+          }).catch(function (err) {
+            setAbsenceAlert((err && err.message) || '通知失敗');
+            if (err && err.code === 'NOTHING_TO_NOTIFY') CES_UI.toast(err.message, 'info');
+          }).then(function () { btn.disabled = false; });
+        });
+      }
+
+      var btnExportAbs = $('btnExportAbsence');
+      if (btnExportAbs) {
+        btnExportAbs.addEventListener('click', function () {
+          var evID = absenceSel.value;
+          if (!evID) return;
+          var btn = this;
+          btn.disabled = true;
+          API.getAbsenceList(user.userID, evID).then(exportAbsenceCsv).catch(showError).then(function () { btn.disabled = false; });
+        });
+      }
+
+      var btnRefreshAbs = $('btnRefreshAbsence');
+      if (btnRefreshAbs) btnRefreshAbs.addEventListener('click', loadAbsenceList);
+
+      var absBody = $('absenceTableBody');
+      if (absBody) {
+        absBody.addEventListener('change', function (e) {
+          var sel = e.target.closest('select[data-absence-status]');
+          if (!sel || !absenceCurrent || !absenceCurrent.event) return;
+          var targetID = sel.dataset.id;
+          API.setAbsenceFollowUp(user.userID, absenceCurrent.event.eventID, targetID, sel.value, '')
+            .then(function () {
+              CES_UI.toast('已更新 ' + targetID + ' 的跟進狀態為「' + sel.value + '」', 'success');
+              loadAbsenceDetail(absenceCurrent.event.eventID);
+            }).catch(showError);
+        });
+      }
+    }
 
   /* =========================================================
    * 4. stats.html —— 數據報表 + Chart.js

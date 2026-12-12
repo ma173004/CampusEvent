@@ -221,6 +221,25 @@
     // v1.10：批次匯入新生（source = 'sql' | 'csv'）— 契約 15.3
     importStudents: function (text, source, actorID) {
       return post('importStudents', { userID: actorID, text: text, source: source || 'sql' });
+    },
+
+    // v1.14：未出席管理（名單＋跟進狀態＋通知紀錄）— 契約 18.1
+    getAbsenceList: function (userID, eventID) {
+      return get('getAbsenceList', { userID: userID || '', eventID: eventID || '' });
+    },
+
+    // v1.14：通知未出席者（學生 Email ＋ 家長 Email／SMS）— 契約 18.2
+    notifyAbsentees: function (userID, eventID, channel, resend) {
+      return post('notifyAbsentees', {
+        userID: userID, eventID: eventID, channel: channel || 'both', resend: resend === true
+      });
+    },
+
+    // v1.14：設定未出席跟進狀態 — 契約 18.3
+    setAbsenceFollowUp: function (userID, eventID, targetUserID, status, note) {
+      return post('setAbsenceFollowUp', {
+        userID: userID, eventID: eventID, targetUserID: targetUserID, status: status, note: note || ''
+      });
     }
   };
 

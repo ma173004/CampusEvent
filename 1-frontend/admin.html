@@ -60,6 +60,12 @@
           <i class="bi bi-people"></i> 報名與點名
         </button>
       </li>
+      <li class="nav-item" role="presentation" id="tabNavAbsence">
+        <button class="nav-link" id="tabBtnAbsence" data-bs-toggle="tab" data-bs-target="#tab-absence"
+          type="button" role="tab" aria-controls="tab-absence" aria-selected="false">
+          <i class="bi bi-person-x"></i> 未出席管理
+        </button>
+      </li>
       <li class="nav-item" role="presentation" id="tabNavUsers">
         <button class="nav-link" id="tabBtnUsers" data-bs-toggle="tab" data-bs-target="#tab-users"
           type="button" role="tab" aria-controls="tab-users" aria-selected="false">
@@ -203,6 +209,93 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+
+      <!-- ===== Tab 3：未出席管理（v1.14，老師／管理員） ===== -->
+      <div class="tab-pane fade" id="tab-absence" role="tabpanel" aria-labelledby="tabBtnAbsence">
+        <div class="ces-card">
+          <div class="ces-card-title">
+            <span><i class="bi bi-person-x me-1"></i>未出席管理</span>
+            <span class="d-flex align-items-center gap-2 flex-wrap">
+              <select class="form-select form-select-sm" id="absenceEventSelect" style="min-width:280px"
+                aria-label="選擇已結束的活動"></select>
+              <select class="form-select form-select-sm" id="absenceChannel" style="width:140px"
+                aria-label="通知渠道">
+                <option value="both">Email＋SMS</option>
+                <option value="email">只發 Email</option>
+                <option value="sms">只發 SMS</option>
+              </select>
+              <button type="button" class="btn btn-ces-primary btn-sm" id="btnNotifyAbsentees">
+                <i class="bi bi-send me-1"></i>通知未出席者
+                <span class="demo-badge demo-only">示範</span>
+              </button>
+              <button type="button" class="btn btn-ces-ghost btn-sm" id="btnExportAbsence">
+                <i class="bi bi-download me-1"></i>匯出 CSV
+              </button>
+              <button type="button" class="btn btn-ces-ghost btn-sm" id="btnRefreshAbsence" aria-label="重新整理">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
+            </span>
+          </div>
+          <div class="muted small mb-2" id="absenceHelp">
+            活動結束後，未出席的學生會收到「學生 Email ＋ 家長 Email／SMS」雙重通知；已請假／已豁免者不列入，預設也不會重複通知已通知過的人。
+          </div>
+          <div class="ces-stat-grid mb-3" id="absenceSummary"></div>
+          <div class="alert alert-danger d-none" id="absenceAlert" role="alert"></div>
+          <div class="table-responsive">
+            <table class="table table-ces align-middle">
+              <thead>
+                <tr>
+                  <th scope="col">學號</th>
+                  <th scope="col">姓名</th>
+                  <th scope="col" class="col-class">班級</th>
+                  <th scope="col" class="col-grade">年級</th>
+                  <th scope="col">家長</th>
+                  <th scope="col">家長 Email</th>
+                  <th scope="col">家長電話</th>
+                  <th scope="col">跟進狀態</th>
+                  <th scope="col">通知時間</th>
+                </tr>
+              </thead>
+              <tbody id="absenceTableBody"></tbody>
+            </table>
+          </div>
+          <div class="ces-empty d-none" id="absenceEmpty">
+            <i class="bi bi-person-check"></i>此活動沒有未出席的學生
+          </div>
+        </div>
+
+        <div class="ces-card mt-3">
+          <div class="ces-card-title">
+            <span><i class="bi bi-journal-text me-1"></i>通知紀錄（NotificationLog）</span>
+            <span class="text-muted small" id="absenceLogCount"></span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-ces align-middle">
+              <thead>
+                <tr>
+                  <th scope="col">時間</th>
+                  <th scope="col">學號</th>
+                  <th scope="col">對象</th>
+                  <th scope="col">渠道</th>
+                  <th scope="col">狀態</th>
+                  <th scope="col">備註</th>
+                </tr>
+              </thead>
+              <tbody id="absenceLogBody"></tbody>
+            </table>
+          </div>
+          <div class="ces-empty d-none" id="absenceLogEmpty">
+            <i class="bi bi-inbox"></i>尚未發送任何通知
+          </div>
+        </div>
+
+        <div class="ces-card mt-3">
+          <details>
+            <summary class="small text-muted"><i class="bi bi-database me-1"></i>等價 SQL（正式環境）</summary>
+            <pre class="small bg-dark text-light rounded p-3 mt-2 mb-0"><code id="absenceSql"></code></pre>
+          </details>
         </div>
       </div>
 

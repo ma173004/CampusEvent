@@ -26,11 +26,12 @@ var CONFIG = {
   //  B. 独立脚本 → 把试算表 ID 填进来（URL 中 /d/ 与 /edit 之间那一串）。
   SPREADSHEET_ID: '',
   TIMEZONE: 'Asia/Hong_Kong',
-  VERSION: '1.11',
+  VERSION: '1.14',
   SHEET_USERS: 'Users',
   SHEET_EVENTS: 'Events',
   SHEET_REGISTRATIONS: 'Registrations',
-  SHEET_HOLIDAYS: 'Holidays'
+  SHEET_HOLIDAYS: 'Holidays',
+  SHEET_NOTIFICATIONS: 'NotificationLog'
 };
 
 /** 4 张 Sheet 的列顺序（契约第 1 节，行 1 为表头，顺序不可改） */
@@ -41,8 +42,12 @@ var SHEET_HEADERS = {
   Events: ['EventID', 'Name', 'Category', 'Location', 'RegStart', 'RegEnd', 'EventStart',
     'EventEnd', 'EligibleClasses', 'EligibleClubs', 'EligibleGrades', 'RequireOfficer',
     'MaxQuota', 'HostID', 'Description', 'Status', 'CreatedAt', 'IsMandatory'],
-  Registrations: ['RegID', 'EventID', 'UserID', 'Status', 'Attended', 'RegTime'],
-  Holidays: ['Date', 'Name']
+  // v1.14：新增 FollowUp（未出席跟進：待跟進／已通知／請假／豁免）、FollowUpNote、NotifiedAt
+  Registrations: ['RegID', 'EventID', 'UserID', 'Status', 'Attended', 'RegTime',
+    'FollowUp', 'FollowUpNote', 'NotifiedAt'],
+  Holidays: ['Date', 'Name'],
+  // v1.14：未出席通知的送達紀錄（每人每渠道一行）
+  NotificationLog: ['LogID', 'EventID', 'UserID', 'Target', 'Channel', 'SentAt', 'Status', 'Note']
 };
 
 /**
@@ -591,7 +596,11 @@ function readRegistrations_() {
       userID: cellText_(o.UserID),
       status: cellText_(o.Status),
       attended: cellText_(o.Attended) || 'No',
-      regTime: cellText_(o.RegTime)
+      regTime: cellText_(o.RegTime),
+      // v1.14：未出席跟進（舊資料缺欄一律視為「待跟進」）
+      followUp: cellText_(o.FollowUp) || '待跟進',
+      followUpNote: cellText_(o.FollowUpNote),
+      notifiedAt: cellText_(o.NotifiedAt)
     });
   }
   return out;
@@ -630,7 +639,9 @@ function eventRow_(e) {
 function registrationRow_(r) {
   return {
     RegID: r.regID, EventID: r.eventID, UserID: r.userID,
-    Status: r.status, Attended: r.attended, RegTime: r.regTime
+    Status: r.status, Attended: r.attended, RegTime: r.regTime,
+    FollowUp: r.followUp || '待跟進', FollowUpNote: r.followUpNote || '',
+    NotifiedAt: r.notifiedAt || ''
   };
 }
 
@@ -716,7 +727,7 @@ function setupDatabase() {
   var ss = getSpreadsheet_();
 
   // 1. 建 Sheet（已存在则沿用），写入表头
-  var names = ['Users', 'Events', 'Registrations', 'Holidays', 'Parents'];
+  var names = ['Users', 'Events', 'Registrations', 'Holidays', 'Parents', 'NotificationLog'];
   for (var i = 0; i < names.length; i++) {
     var sheet = ss.getSheetByName(names[i]);
     if (!sheet) sheet = ss.insertSheet(names[i]);
