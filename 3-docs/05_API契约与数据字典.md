@@ -1018,3 +1018,51 @@ EXEC sp_get_student_profile @StudentNo = '2206';
 ### 18.6 部署
 
 重新部署全部 `.gs`（至少 `01_Code.gs`、`06_Triggers.gs`、`07_Utils.gs`、新增 `09_Absence.gs`），並重跑一次 `setupDatabase()` 以建立 `NotificationLog` 與補 Registrations 表頭；`?action=health` 應回 `"1.14"`。
+
+---
+
+## 十九、v1.15 变更（各级别参与统计，无新 action）
+
+> v1.15 **没有新增 action**；`getDashboardStats` 回传多一个 `byGrade` 数组。mock server 版本 `1.15`，GAS `07_Utils.gs` 的 `VERSION = '1.15'`。
+
+### 19.1 `getDashboardStats.data.byGrade`
+
+固定回传 **S1–S6 六列**（即使某年级没有学生也保留，方便图表稳定）：
+
+| 栏位 | 型别 | 说明 |
+| --- | --- | --- |
+| `grade` | string | `S1`…`S6` |
+| `students` | number | 该年级学生人数（`role='Student'`） |
+| `participants` | number | 该年级「至少有一笔 Confirmed 报名」的去重学生数 |
+| `registrations` | number | 该年级所有 Confirmed 报名次数（人次） |
+| `attended` | number | 该年级按「已开始活动」计算的出席人次 |
+| `startedConfirmed` | number | 该年级在「已开始活动」中的 Confirmed 人次（出席率分母） |
+| `participationRate` | number | `participants / students`（百分比取 1 位小数，`students=0` 时为 0） |
+| `attendanceRate` | number | `attended / startedConfirmed`（已开始活动口径；分母 0 时为 0） |
+
+口径与 `totals` 一致：只算 Active 活动、`markAttendance` 仍需活动已开始；被取消 / 软删除的报名不计。
+
+### 19.2 统计页 UI
+
+- 卡片「各級別參與與出席」：`#gradeFilter` 内 7 个 chip（全部年級 / S1–S6，单选，`aria-pressed`）＋ `#gradeSummary` 摘要 ＋ `#chartByGrade` 双数据集柱状图（參與率、出席率，y 轴 0–100%）＋ `#byGradeTableBody` 7 栏表格。
+- 预设「全部年級」＝ 6 列全列；点某个年级只显示该列并更新摘要与图表；「全部年級」还原。
+- 无资料时显示 `#byGradeEmpty`，不渲染空图表。
+
+### 19.3 边界测试（v1.15 补测）
+
+| 情境 | 期望 | 实际错误码/讯息 |
+| --- | --- | --- |
+| 报名截止早于报名开始 | 拒绝 | `VALIDATION_ERROR`「RegEnd 必須晚於 RegStart」 |
+| 活动结束早于活动开始 | 拒绝 | `VALIDATION_ERROR`「EventEnd 必須晚於 EventStart」 |
+| 活动开始早于报名截止 | 拒绝 | `VALIDATION_ERROR`「EventStart 必須晚於 RegEnd」 |
+| 日期格式错误（13 月 45 日） | 拒绝 | `VALIDATION_ERROR`「RegStart 格式錯誤（需 YYYY-MM-DD HH:mm）」 |
+| 重复报名 | 拒绝 | `ALREADY_REGISTERED`「已報名此活動」 |
+| 名额已满 | 自动候补 | `success:true`、`status:'Waitlist'`、正取人数不变 |
+| 活动名称含 HTML / Emoji | 建立成功、前端以文字显示 | 后端保留原文；前端 `escapeHtml` 后无 `<img>` 注入 |
+| 登入帐号含 HTML | 拒绝（非 500） | `AUTH_FAILED`「帳號或密碼錯誤」 |
+
+### 19.4 部署
+
+- 后端：重新部署 `05_Stats.gs`（其餘 `.gs` 不改也可用），**不需要** `setupDatabase()`。
+- `?action=health` 应回 `"version":"1.15"`。
+- 前端：`stats.html`、`assets/js/admin.js`、`assets/css/style.css`，重新上传 / 等 GitHub Pages 部署后 Ctrl+F5。

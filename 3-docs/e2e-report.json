@@ -1,5 +1,5 @@
 {
-  "summary": "171/171",
+  "summary": "190/190",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -117,12 +117,12 @@
     {
       "name": "stats: 圖表已繪製",
       "pass": true,
-      "detail": "[{\"w\":598,\"h\":351,\"vis\":true},{\"w\":598,\"h\":299,\"vis\":true},{\"w\":1254,\"h\":313,\"vis\":true}] stats=[\"10 活動總數 開放中 10 個\",\"18 總報名人次 其中候補 1 人次\",\"17 已確認人次 已出席 2 人次\",\"40.0% 平均出席率（已開始活動） 已開始 1 / 共 10 場\"]"
+      "detail": "[{\"w\":598,\"h\":351,\"vis\":true},{\"w\":598,\"h\":299,\"vis\":true},{\"w\":618,\"h\":309,\"vis\":true},{\"w\":1254,\"h\":313,\"vis\":true}] stats=[\"10 活動總數 開放中 10 個\",\"18 總報名人次 其中候補 1 人次\",\"17 已確認人次 已出席 2 人次\",\"40.0% 平均出席率（已開始活動） 已開始 1 / 共 10 場\"]"
     },
     {
       "name": "stats: 活動明細表",
       "pass": true,
-      "detail": "10 列"
+      "detail": "16 列"
     },
     {
       "name": "stats: 無 JS 錯誤",
@@ -894,6 +894,101 @@
         "banner": "已通知 3 位未出席學生（9 筆送達，示範模式）",
         "logs": 9
       }
+    },
+    {
+      "name": "v1.15 邊界：報名截止早於報名開始 → VALIDATION_ERROR",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：活動結束早於活動開始 → VALIDATION_ERROR",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：不可能的日期（13 月 45 日）→ VALIDATION_ERROR",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：活動開始早於報名截止 → VALIDATION_ERROR",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：重複報名 → ALREADY_REGISTERED",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：額滿 → 自動進入候補（Waitlist）",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：額滿後正取人數不變",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 邊界：特殊字元活動可建立（後端不破壞原文）",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 邊界：登入帳號含 HTML → AUTH_FAILED（不是 500）",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 邊界：列表顯示原文且未被解析成 HTML",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 統計：byGrade 含 6 個年級",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 統計：byGrade 欄位齊全",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 統計：S5 = 2 名學生、2 人參與（必須參加自動報名）",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "v1.15 統計：每年級參與人數＝學生數（自動報名）",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 UI：年級篩選 chips 共 7 個（全部＋S1–S6）",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 UI：年級表 6 列",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 UI：摘要同時含參與率與出席率",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 UI：點 S5 只顯示 1 列且摘要正確",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "v1.15 UI：按「全部年級」還原 6 列",
+      "pass": true,
+      "detail": true
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

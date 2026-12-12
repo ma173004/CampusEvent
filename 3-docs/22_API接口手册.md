@@ -58,7 +58,7 @@ Google Apps Script Web App（單一入口 doGet / doPost）
 | 9 | `getParticipantList` | 名單＋候補 | 老師（本人活動）、管理員 | `userID`、`eventID` | `confirmed[]`、`waitlist[]` |
 | 10 | `markAttendance` | 標記／取消出席 | 老師（本人活動）、管理員 | `userID`、`eventID`、`targetUserID`、`attended` | `confirmed[]` |
 | 11 | `previewEligibility` | 資格人數試算 | 老師、管理員 | `userID`、`classes`、`grades`、`clubs`、`requireOfficer` | `count`、`rule`、`text` |
-| 12 | `getDashboardStats` | 儀表板統計 | 老師、管理員 | `userID` | `totals`、`byClass`、`byCategory`、`byEvent` |
+| 12 | `getDashboardStats` | 儀表板統計 | 老師、管理員 | `userID` | `totals`、`byClass`、`byGrade`、`byCategory`、`byEvent` |
 | 13 | `exportReport` | 匯出 CSV | 老師（本人活動）、管理員 | `userID`、`type`、`eventID` | `filename`、`csv`、`rows` |
 | 14 | `notifyParents` | 家長通知（示範） | 老師（本人活動）、管理員 | `userID`、`eventID`、`channel` | `recipients[]`、`sql`、`source` |
 | 15 | `getUsers` | 使用者清單 | 管理員 | `userID` | `users[]` |
@@ -196,8 +196,9 @@ GET /exec?action=getEvents&userID=S2201
 ### 12. `getDashboardStats` — 統計
 
 - 參數：`userID`（**只限老師／管理員**）。
-- 回傳：`totals{events,activeEvents,startedEvents,pendingEvents,registrations,confirmed,attended,waitlist,attendanceRate,attendance{scope:'started',eventCount,eventNames,confirmed,attended,absent,rate}}`、`byClass[]`、`byCategory[]`、`byEvent[]`。
-- **資料運用**：數據報表頁的 4 張統計卡、圓餅圖（只計已開始的活動）、各級參與人次、明細表；口徑寫在 `07_测试报告与验收.md`。
+- 回傳：`totals{events,activeEvents,startedEvents,pendingEvents,registrations,confirmed,attended,waitlist,attendanceRate,attendance{scope:'started',eventCount,eventNames,confirmed,attended,absent,rate}}`、`byClass[]`、`byGrade[]`、`byCategory[]`、`byEvent[]`。
+- `byGrade[]`（v1.15）：`{grade, students, participants, registrations, attended, startedConfirmed, participationRate, attendanceRate}`；固定 S1–S6 六列，`participationRate = participants/students`、`attendanceRate = attended/startedConfirmed`（只計已開始活動）。
+- **資料運用**：數據報表頁的 4 張統計卡、圓餅圖（只計已開始的活動）、各班／各級參與人次、明細表、年級篩選（v1.15，前端 `renderGradeSection` 以 `byGrade` 畫柱狀圖與表格）；口徑寫在 `07_测试报告与验收.md`。
 
 ### 13. `exportReport` — CSV 匯出
 
