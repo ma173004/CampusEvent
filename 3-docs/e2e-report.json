@@ -1,5 +1,5 @@
 {
-  "summary": "158/158",
+  "summary": "171/171",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -85,7 +85,7 @@
     {
       "name": "admin(T001): 活動表格",
       "pass": true,
-      "detail": "24 列; tabs=[\"活動管理\",\"報名與點名\",\"權限管理\",\"接口說明\"]"
+      "detail": "24 列; tabs=[\"活動管理\",\"報名與點名\",\"未出席管理\",\"權限管理\",\"接口說明\"]"
     },
     {
       "name": "admin(T001): 老師隱藏權限管理 Tab",
@@ -103,12 +103,12 @@
     {
       "name": "admin(T001): 報名與點名 Tab",
       "pass": true,
-      "detail": "clicked:報名與點名 列=24 出席按鈕=0"
+      "detail": "clicked:報名與點名 列=24 出席按鈕=2"
     },
     {
       "name": "admin(U001): 權限管理 Tab",
       "pass": true,
-      "detail": "52 用戶列, 下拉=8"
+      "detail": "58 用戶列, 下拉=11"
     },
     {
       "name": "admin(U001): 無 JS 錯誤",
@@ -181,7 +181,7 @@
     {
       "name": "v1.1 後台: 已開始活動可點名",
       "pass": true,
-      "detail": "按鈕=5 名單列=53 提示=必須參加：此活動已自動為合資格學生報名，請於活動開始後為出席者點名。"
+      "detail": "按鈕=5 名單列=59 提示=必須參加：此活動已自動為合資格學生報名，請於活動開始後為出席者點名。"
     },
     {
       "name": "v1.1 後台: 無 JS 錯誤",
@@ -462,7 +462,7 @@
     {
       "name": "v1.6: 資料庫查不到明文密碼",
       "pass": true,
-      "detail": "{\"users\":8,\"parents\":5,\"plaintextPasswords\":0,\"hashedUsers\":8,\"sample\":{\"userID\":\"U001\",\"password\":\"\",\"passwordHashLen\":64,\"saltLen\":32}}"
+      "detail": "{\"users\":8,\"parents\":5,\"notifications\":0,\"plaintextPasswords\":0,\"hashedUsers\":8,\"sample\":{\"userID\":\"U001\",\"password\":\"\",\"passwordHashLen\":64,\"saltLen\":32}}"
     },
     {
       "name": "v1.7: API 未同意隱私政策不可登入",
@@ -669,7 +669,7 @@
       "pass": true,
       "detail": {
         "bodyMode": true,
-        "badges": 5,
+        "badges": 6,
         "shown": 1,
         "banner": true,
         "stored": "1"
@@ -775,10 +775,10 @@
       "detail": "****4567"
     },
     {
-      "name": "v1.12: 管理員「接口說明」分頁列出 22 個接口",
+      "name": "v1.12: 管理員「接口說明」分頁列出 25 個接口",
       "pass": true,
       "detail": {
-        "rows": 22,
+        "rows": 25,
         "visible": true
       }
     },
@@ -791,6 +791,109 @@
       "name": "v1.12: 老師看不到「接口說明」分頁",
       "pass": true,
       "detail": "d-none"
+    },
+    {
+      "name": "v1.14: 活動未結束不能做未出席跟進（EVENT_NOT_ENDED）",
+      "pass": true,
+      "detail": "活動尚未結束，無法進行未出席跟進"
+    },
+    {
+      "name": "v1.14: 中秋活動未出席 3 人（Confirmed 且 Attended≠Yes）",
+      "pass": true,
+      "detail": {
+        "absent": 3,
+        "notified": 0,
+        "pending": 3,
+        "leave": 0,
+        "exempt": 0,
+        "logCount": 0
+      }
+    },
+    {
+      "name": "v1.14: 未出席名單附家長姓名／Email／電話",
+      "pass": true,
+      "detail": "parent.s2204@school.edu.hk"
+    },
+    {
+      "name": "v1.14: 非負責老師不能發通知（NOT_AUTHORIZED）",
+      "pass": true,
+      "detail": "未授權的操作（只可管理自己主持的活動）"
+    },
+    {
+      "name": "v1.14: 通知 3 人、9 筆送達（學生 Email＋家長 Email＋SMS）",
+      "pass": true,
+      "detail": {
+        "absent": 3,
+        "notifiedUsers": 3,
+        "deliveries": 9,
+        "logRows": 9
+      }
+    },
+    {
+      "name": "v1.14: 每位學生都有學生 Email 與家長 SMS",
+      "pass": true,
+      "detail": {
+        "studentEmail": 3,
+        "parentSms": 3
+      }
+    },
+    {
+      "name": "v1.14: 通知後 FollowUp=已通知、通知紀錄 9 筆",
+      "pass": true,
+      "detail": {
+        "absent": 3,
+        "notified": 3,
+        "pending": 0,
+        "leave": 0,
+        "exempt": 0,
+        "logCount": 9
+      }
+    },
+    {
+      "name": "v1.14: 已通知者不重複通知（NOTHING_TO_NOTIFY）",
+      "pass": true,
+      "detail": "沒有需要通知的未出席者（已請假／已豁免／已通知者不列入，如需重寄請加 resend=true）"
+    },
+    {
+      "name": "v1.14: 可把未出席標記為請假（統計 leave=1）",
+      "pass": true,
+      "detail": {
+        "absent": 3,
+        "notified": 2,
+        "pending": 0,
+        "leave": 1,
+        "exempt": 0,
+        "logCount": 9
+      }
+    },
+    {
+      "name": "v1.14: 跟進狀態白名單（非法值被擋）",
+      "pass": true,
+      "detail": "status 只接受：待跟進、已通知、請假、豁免"
+    },
+    {
+      "name": "v1.14: 管理員可查全部已結束活動的未出席",
+      "pass": true,
+      "detail": 1
+    },
+    {
+      "name": "v1.14: 老師的「未出席管理」頁（4 統計卡、3 列名單、通知按鈕）",
+      "pass": true,
+      "detail": {
+        "opt": 1,
+        "val": "20260925a",
+        "cards": 4,
+        "rows": 3,
+        "btn": true
+      }
+    },
+    {
+      "name": "v1.14: 通知後顯示橫幅並列出 9 筆通知紀錄",
+      "pass": true,
+      "detail": {
+        "banner": "已通知 3 位未出席學生（9 筆送達，示範模式）",
+        "logs": 9
+      }
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

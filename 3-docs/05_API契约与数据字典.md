@@ -972,3 +972,49 @@ EXEC sp_get_student_profile @StudentNo = '2206';
 - 端到端 **158 / 158**（Chrome 158.0.8127.108、Edge 158.0.4370.45）。
 - 新增 #156–#158：管理員看得到分頁並列出 22 接口、表內容正確、老師看不到分頁。
 - 回歸細節見 `21_全量回归测试报告.md`。
+
+
+---
+
+## 十八、v1.14 变更（未出席管理）
+
+> v1.14 新增 3 個 action、Registrations 追加 3 欄、新增第 6 張表 `NotificationLog`，並把「未出席通知」納入每日觸發器。
+
+### 18.1 `getAbsenceList`（GET）
+
+| 參數 | 必填 | 說明 |
+| --- | --- | --- |
+| `userID` | ✅ | 呼叫者 |
+| `eventID` | ❌ | 指定活動；不帶則回傳「可管理的已結束活動清單」 |
+
+回傳 `data`：`{events:[{eventID,name,eventEnd,hostID,absentCount}], eventID, eventName, absentees:[{userID,name,class,grade,parentName,parentEmail,parentPhoneMasked,followUp,followUpNote,notifiedAt}], summary:{absent,pending,notified,leave,exempt}, log:[...], sql}`
+
+權限：Teacher 只限自己負責的活動；Admin 全部。指定的活動若尚未結束 → `EVENT_NOT_ENDED`。
+
+### 18.2 `notifyAbsentees`（POST）
+
+| 參數 | 必填 | 說明 |
+| --- | --- | --- |
+| `userID` | ✅ | 呼叫者 |
+| `eventID` | ✅ | 活動 |
+| `channel` | ❌ | `email`／`sms`／`both`（預設 `both`） |
+| `resend` | ❌ | `true` 時連「已通知」者再發一次 |
+
+回傳：`{eventID, channel, notified:3, logCount:9, recipients:[...], summary:{...}}`。沒有可通知對象 → `NOTHING_TO_NOTIFY`。每次呼叫會把 FollowUp 由「待跟進」改「已通知」並更新 `NotifiedAt`、寫入 `NotificationLog`（示範模式 `Note=示範模式（未實際送出）`）。
+
+### 18.3 `setAbsenceFollowUp`（POST）
+
+參數 `userID`、`eventID`、`targetUserID`、`status`（`待跟進`／`已通知`／`請假`／`豁免`）、`note`（可空）。非白名單值 → `VALIDATION_ERROR`。
+
+### 18.4 資料表變更
+
+- Registrations 追加：**R 欄 `FollowUp`**、**S 欄 `FollowUpNote`**、**T 欄 `NotifiedAt`**（表頭由 `07_Utils.gs` 自動修復，舊列空白＝待跟進）。
+- 新增第 6 張表 **`NotificationLog`**：`LogID／EventID／EventName／UserID／Recipient／Channel／Contact／Status／SentAt／Note`。
+
+### 18.5 自動化
+
+`06_Triggers.gs` 新增 `sendAbsenceNotifications()`（每日 08:00，由 `installDailyTrigger()` 一併安裝）：掃「EventEnd 在最近 24 小時內」且仍有待跟進未出席者的活動，自動發通知（排除已通知／請假／豁免）。
+
+### 18.6 部署
+
+重新部署全部 `.gs`（至少 `01_Code.gs`、`06_Triggers.gs`、`07_Utils.gs`、新增 `09_Absence.gs`），並重跑一次 `setupDatabase()` 以建立 `NotificationLog` 與補 Registrations 表頭；`?action=health` 應回 `"1.14"`。

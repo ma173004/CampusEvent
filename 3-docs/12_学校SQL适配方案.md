@@ -227,3 +227,24 @@ VALUES ('S2206', 'U001', 'email', '<codeHash>', DATEADD(MINUTE, 10, GETDATE()), 
 - **生日不落地**：只用來推導初始密碼 `pw+生日`，不寫進資料表；正式系統建議改成一次性隨機密碼。
 - **驗證碼不落地**：只把 `SHA256(salt:code)` 放快取，過期即失效。
 - **可稽核**：正式環境把 `PasswordResetLog` 寫進學校 SQL，管理員可查誰在何時為誰重設。
+
+---
+
+## 未出席管理（v1.14）
+
+```sql
+-- 未出席名單（含家長聯絡）
+EXEC sp_get_absentees @EventID = '20260925a';
+
+-- 發送未出席通知（Email＋SMS）
+EXEC sp_send_absence_notice @EventID = '20260925a', @Channel = 'both';
+
+-- 跟進狀態
+EXEC sp_set_absence_followup @EventID = '20260925a', @UserID = 'S2204',
+     @Status = '請假', @Note = '家長已回覆：病假', @ActorID = 'T002';
+
+-- 通知紀錄（稽核）
+SELECT * FROM NotificationLog WHERE EventID = '20260925a' ORDER BY SentAt DESC;
+```
+
+> GAS 版以 `09_Absence.gs` 直接讀寫 Sheets，SQL 版只需把同名函式換成上述預存程序，前端完全不變。
