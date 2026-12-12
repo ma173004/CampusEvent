@@ -69,6 +69,50 @@
       </div>
     </div>
 
+    <!-- v1.15：各級別參與與出席（可篩選年級） -->
+    <div class="ces-card">
+      <div class="ces-card-title">
+        <span><i class="bi bi-people me-1"></i>各級別參與與出席</span>
+        <span class="muted small">人數與比率依年級彙總（可篩選）</span>
+      </div>
+      <div class="grade-filter" id="gradeFilter" role="group" aria-label="年級篩選">
+        <button type="button" class="grade-chip is-active" data-grade="all" aria-pressed="true">全部年級</button>
+        <button type="button" class="grade-chip" data-grade="S1" aria-pressed="false">S1</button>
+        <button type="button" class="grade-chip" data-grade="S2" aria-pressed="false">S2</button>
+        <button type="button" class="grade-chip" data-grade="S3" aria-pressed="false">S3</button>
+        <button type="button" class="grade-chip" data-grade="S4" aria-pressed="false">S4</button>
+        <button type="button" class="grade-chip" data-grade="S5" aria-pressed="false">S5</button>
+        <button type="button" class="grade-chip" data-grade="S6" aria-pressed="false">S6</button>
+      </div>
+      <p class="grade-summary" id="gradeSummary">—</p>
+      <div class="ces-grid cols-2">
+        <div>
+          <div class="ces-empty d-none" id="byGradeEmpty">
+            <i class="bi bi-people"></i>暫無年級統計資料
+          </div>
+          <canvas id="chartByGrade" aria-label="各年級參與率與出席率柱狀圖" role="img"></canvas>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-ces align-middle">
+            <thead>
+              <tr>
+                <th scope="col">年級</th>
+                <th scope="col">學生數</th>
+                <th scope="col">參與人數</th>
+                <th scope="col">參與率</th>
+                <th scope="col">已確認</th>
+                <th scope="col">已出席</th>
+                <th scope="col">出席率</th>
+              </tr>
+            </thead>
+            <tbody id="byGradeTableBody">
+              <tr><td colspan="7" class="text-center text-muted py-4">載入中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- 圖表：分類橫向柱狀圖 -->
     <div class="ces-card">
       <div class="ces-card-title">

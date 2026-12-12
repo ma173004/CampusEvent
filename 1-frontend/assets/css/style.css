@@ -734,3 +734,16 @@ main#main:focus { outline: none; }
 
 body:not(.demo-mode) .demo-only { display: none !important; }
 body:not(.demo-mode) .demo-banner { display: none !important; }
+
+/* ---------- 16. 統計頁：年級篩選（v1.15） ---------- */
+.grade-filter { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .55rem; }
+.grade-chip {
+  border: 1px solid #b9d6ea; background: #fff; color: var(--ces-navy);
+  border-radius: 999px; padding: .22rem .72rem;
+  font-size: .8rem; font-weight: 600; line-height: 1.3;
+  cursor: pointer; transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.grade-chip:hover { border-color: var(--ces-teal); background: #eef7fd; }
+.grade-chip.is-active { background: var(--ces-teal-2); border-color: var(--ces-teal-2); color: #fff; }
+.grade-chip:focus-visible { outline: 2px solid var(--ces-teal); outline-offset: 1px; }
+.grade-summary { font-size: .82rem; color: var(--ces-muted); margin: 0 0 .6rem; }

@@ -1783,7 +1783,7 @@
   function initStats() {
     if (!$('statEventTableBody')) return;
 
-    var charts = { attendance: null, byClass: null, byCategory: null };
+    var charts = { attendance: null, byClass: null, byCategory: null, byGrade: null };
 
     /* ---- 4.1 圖表工具 ---- */
     function destroyChart(key) {
@@ -1835,6 +1835,7 @@
         toggleEmpty('attendanceEmpty', true, 'chartAttendance');
         toggleEmpty('byClassEmpty', true, 'chartByClass');
         toggleEmpty('byCategoryEmpty', true, 'chartByCategory');
+        toggleEmpty('byGradeEmpty', true, 'chartByGrade');
       });
     }
 
@@ -1864,6 +1865,7 @@
         : '出席 / 已確認 × 100%');
 
       renderAttendanceChart(totals);
+      renderGradeSection(data.byGrade || []);
       renderClassChart(data.byClass || []);
       renderCategoryChart(data.byCategory || []);
       renderEventTable(byEvent);
@@ -1951,6 +1953,140 @@
         }
       });
     }
+
+
+    /* ---- v1.15：各級別參與與出席（可依年級篩選） ---- */
+    var gradeState = { all: [], filter: 'all' };
+
+    function renderGradeSection(byGrade) {
+      gradeState.all = byGrade || [];
+      gradeState.filter = 'all';
+      var chips = document.querySelectorAll('#gradeFilter .grade-chip');
+      for (var i = 0; i < chips.length; i++) {
+        chips[i].classList.toggle('is-active', chips[i].getAttribute('data-grade') === 'all');
+        chips[i].setAttribute('aria-pressed', chips[i].getAttribute('data-grade') === 'all' ? 'true' : 'false');
+      }
+      drawGrade();
+    }
+
+    function gradeRows() {
+      if (gradeState.filter === 'all') return gradeState.all;
+      return gradeState.all.filter(function (g) { return g.grade === gradeState.filter; });
+    }
+
+    function drawGrade() {
+      var rows = gradeRows();
+      var tbody = $('byGradeTableBody');
+      var canvas = $('chartByGrade');
+      var emptyEl = $('byGradeEmpty');
+
+      // 摘要（只在「全部」時算總計，單一年級時顯示該年級）
+      var sumStudents = 0, sumParticipants = 0, sumConfirmed = 0, sumAttended = 0, sumStartedConfirmed = 0;
+      rows.forEach(function (g) {
+        sumStudents += num(g.students);
+        sumParticipants += num(g.participants);
+        sumConfirmed += num(g.registrations);
+        sumAttended += num(g.attended);
+        sumStartedConfirmed += num(g.startedConfirmed);
+      });
+      var sumRate = sumStartedConfirmed > 0 ? (sumAttendedStart(rows) / sumStartedConfirmed * 100) : 0;
+      function sumAttendedStart(list) {
+        var n = 0;
+        list.forEach(function (g) {
+          var sc = num(g.startedConfirmed);
+          var rate = num(g.attendanceRate);
+          n += Math.round(sc * rate / 100);
+        });
+        return n;
+      }
+      var partRate = sumStudents > 0 ? (sumParticipants / sumStudents * 100) : 0;
+      var summaryEl = $('gradeSummary');
+      if (summaryEl) {
+        if (!rows.length) {
+          summaryEl.textContent = '暫無年級統計資料';
+        } else {
+          var label = gradeState.filter === 'all' ? '全部年級' : gradeState.filter;
+          summaryEl.textContent = label + '：' + sumStudents + ' 名學生，' + sumParticipants +
+            ' 人參與（' + partRate.toFixed(1) + '%），已確認 ' + sumConfirmed + ' 人次，已出席 ' +
+            sumAttended + ' 人次（出席率 ' + sumRate.toFixed(1) + '%）';
+        }
+      }
+
+      if (tbody) {
+        if (!rows.length) {
+          tbody.innerHTML = emptyRow(7, '暫無年級統計資料', 'bi-people');
+        } else {
+          tbody.innerHTML = rows.map(function (g) {
+            return '<tr>' +
+              '<td data-label="年級"><strong>' + esc(g.grade || '—') + '</strong></td>' +
+              '<td data-label="學生數">' + num(g.students) + '</td>' +
+              '<td data-label="參與人數">' + num(g.participants) + '</td>' +
+              '<td data-label="參與率">' + num(g.participationRate).toFixed(1) + '%</td>' +
+              '<td data-label="已確認">' + num(g.registrations) + '</td>' +
+              '<td data-label="已出席">' + num(g.attended) + '</td>' +
+              '<td data-label="出席率">' + num(g.attendanceRate).toFixed(1) + '%</td>' +
+            '</tr>';
+          }).join('');
+        }
+      }
+
+      if (!canvas) return;
+      if (!rows.length) {
+        toggleEmpty('byGradeEmpty', true, 'chartByGrade');
+        destroyChart('byGrade');
+        return;
+      }
+      toggleEmpty('byGradeEmpty', false, 'chartByGrade');
+
+      createChart('byGrade', canvas, {
+        type: 'bar',
+        data: {
+          labels: rows.map(function (g) { return g.grade || '—'; }),
+          datasets: [
+            {
+              label: '參與率（%）',
+              data: rows.map(function (g) { return num(g.participationRate); }),
+              backgroundColor: '#2b6cb0',
+              borderRadius: 5,
+              maxBarThickness: 34
+            },
+            {
+              label: '出席率（%）',
+              data: rows.map(function (g) { return num(g.attendanceRate); }),
+              backgroundColor: '#1b8a5a',
+              borderRadius: 5,
+              maxBarThickness: 34
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          aspectRatio: 2,
+          plugins: { legend: { position: 'bottom' } },
+          scales: {
+            y: { beginAtZero: true, max: 100, ticks: { callback: function (v) { return v + '%'; } } }
+          }
+        }
+      });
+    }
+
+    // 年級篩選：點一下切換；「全部年級」還原
+    (function bindGradeFilter() {
+      var wrap = $('gradeFilter');
+      if (!wrap) return;
+      wrap.addEventListener('click', function (ev) {
+        var btn = ev.target.closest ? ev.target.closest('.grade-chip') : null;
+        if (!btn) return;
+        gradeState.filter = btn.getAttribute('data-grade') || 'all';
+        var chips = wrap.querySelectorAll('.grade-chip');
+        for (var i = 0; i < chips.length; i++) {
+          var active = chips[i] === btn;
+          chips[i].classList.toggle('is-active', active);
+          chips[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        drawGrade();
+      });
+    })();
 
     function renderClassChart(byClass) {
       var canvas = $('chartByClass');

@@ -3,7 +3,7 @@
  * 05_Stats.gs · 仪表盘统计
  * -----------------------------------------------------------------------------
  * 契约对应：3.10 getDashboardStats
- * data：{totals, byClass, byCategory, byEvent}
+ * data：{totals, byClass, byGrade, byCategory, byEvent}
  *
  * 统计口径（v1.1，与 4-local-demo/server.js 完全一致）：
  *  - totals.events        = Events 表全部行数（含已取消）
@@ -121,6 +121,67 @@ function getDashboardStats_(params) {
     byClass.push({ 'class': classKeys[ck], count: classMap[classKeys[ck]] });
   }
 
+  /* ---------------- byGrade（v1.15：各級別參與人數／出席率） ---------------- */
+  var gradeOrder = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+  var gradeMap = {};
+  for (var gu = 0; gu < users.length; gu++) {
+    var gUser = users[gu];
+    if (gUser.role !== 'Student' || !gUser.grade) continue;
+    if (!gradeMap[gUser.grade]) {
+      gradeMap[gUser.grade] = {
+        students: 0, participants: {}, confirmed: 0, attended: 0,
+        startedConfirmed: 0, startedAttended: 0
+      };
+    }
+    gradeMap[gUser.grade].students++;
+  }
+  for (var gr = 0; gr < registrations.length; gr++) {
+    var gReg = registrations[gr];
+    if (gReg.status !== 'Confirmed') continue;
+    var gStu = getUser_(users, gReg.userID);
+    if (!gStu || gStu.role !== 'Student' || !gStu.grade) continue;
+    var gEntry = gradeMap[gStu.grade];
+    if (!gEntry) continue;
+    gEntry.confirmed++;
+    gEntry.participants[gReg.userID] = true;
+    var gEvent = getEventById_(events, gReg.eventID);
+    var gStarted = !!(gEvent && gEvent.status === 'Active' && gEvent.eventStart <= now);
+    if (gReg.attended === 'Yes') gEntry.attended++;
+    if (gStarted) {
+      gEntry.startedConfirmed++;
+      if (gReg.attended === 'Yes') gEntry.startedAttended++;
+    }
+  }
+  var gradeKeys = [];
+  for (var gok = 0; gok < gradeOrder.length; gok++) {
+    if (gradeMap[gradeOrder[gok]] || gradeOrder[gok]) gradeKeys.push(gradeOrder[gok]);
+  }
+  for (var gkey in gradeMap) {
+    if (gradeOrder.indexOf(gkey) < 0) gradeKeys.push(gkey);
+  }
+  var byGrade = [];
+  for (var gki = 0; gki < gradeKeys.length; gki++) {
+    var gk = gradeKeys[gki];
+    var gm = gradeMap[gk] || {
+      students: 0, participants: {}, confirmed: 0, attended: 0,
+      startedConfirmed: 0, startedAttended: 0
+    };
+    var gPart = 0;
+    for (var gp in gm.participants) gPart++;
+    byGrade.push({
+      grade: gk,
+      students: gm.students,
+      participants: gPart,
+      registrations: gm.confirmed,
+      attended: gm.attended,
+      startedConfirmed: gm.startedConfirmed,
+      participationRate: gm.students > 0 ? Math.round((gPart / gm.students) * 1000) / 10 : 0,
+      attendanceRate: gm.startedConfirmed > 0
+        ? Math.round((gm.startedAttended / gm.startedConfirmed) * 1000) / 10
+        : 0
+    });
+  }
+
   /* ---------------- byCategory ---------------- */
   var catMap = {};
   var catKeys = [];
@@ -191,6 +252,7 @@ function getDashboardStats_(params) {
   return okEnvelope_({
     totals: totals,
     byClass: byClass,
+    byGrade: byGrade,
     byCategory: byCategory,
     byEvent: byEvent
   });

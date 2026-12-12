@@ -20,7 +20,7 @@ var path = require('path');
 var crypto = require('crypto');
 var urlLib = require('url');
 
-var VERSION = '1.14';
+var VERSION = '1.15';
 
 /* -----------------------------------------------------------------------------
  * v1.9（帳號管理示範）用的「學校 SQL」假資料與驗證碼快取
@@ -1568,6 +1568,59 @@ ACTIONS.getDashboardStats = function (p) {
     return { class: c, count: classMap[c] };
   });
 
+  // byGrade（v1.15）：各年级参与人数与出席率
+  var gradeOrder = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+  var gradeMap = {};
+  DATA.users.forEach(function (u) {
+    if (u.role !== 'Student' || !u.grade) return;
+    if (!gradeMap[u.grade]) {
+      gradeMap[u.grade] = {
+        students: 0, participants: {}, confirmed: 0, attended: 0,
+        startedConfirmed: 0, startedAttended: 0
+      };
+    }
+    gradeMap[u.grade].students++;
+  });
+  regs.forEach(function (r) {
+    if (r.status !== 'Confirmed') return;
+    var u = getUser(r.userID);
+    if (!u || u.role !== 'Student' || !u.grade) return;
+    var gm = gradeMap[u.grade];
+    if (!gm) return;
+    gm.confirmed++;
+    gm.participants[r.userID] = true;
+    var ev = getEvent(r.eventID);
+    var started = !!(ev && ev.status === 'Active' && ev.eventStart <= now);
+    if (r.attended === 'Yes') gm.attended++;
+    if (started) {
+      gm.startedConfirmed++;
+      if (r.attended === 'Yes') gm.startedAttended++;
+    }
+  });
+  var gradeKeys = gradeOrder.slice();
+  Object.keys(gradeMap).forEach(function (g) {
+    if (gradeKeys.indexOf(g) < 0) gradeKeys.push(g);
+  });
+  var byGrade = gradeKeys.map(function (g) {
+    var m = gradeMap[g] || {
+      students: 0, participants: {}, confirmed: 0, attended: 0,
+      startedConfirmed: 0, startedAttended: 0
+    };
+    var part = Object.keys(m.participants).length;
+    return {
+      grade: g,
+      students: m.students,
+      participants: part,
+      registrations: m.confirmed,
+      attended: m.attended,
+      startedConfirmed: m.startedConfirmed,
+      participationRate: m.students > 0 ? Math.round((part / m.students) * 1000) / 10 : 0,
+      attendanceRate: m.startedConfirmed > 0
+        ? Math.round((m.startedAttended / m.startedConfirmed) * 1000) / 10
+        : 0
+    };
+  });
+
   // byCategory：count=活动数，registrations=非 Cancelled 报名数
   var catMap = {};
   events.forEach(function (e) {
@@ -1616,6 +1669,7 @@ ACTIONS.getDashboardStats = function (p) {
   return ok({
     totals: totals,
     byClass: byClass,
+    byGrade: byGrade,
     byCategory: byCategory,
     byEvent: byEvent
   });
