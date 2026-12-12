@@ -169,7 +169,7 @@ END
 | 權限檢查 | ✅ | 每次請求以 `userID` 查角色，伺服器端判斷（不信任前端隱藏按鈕） |
 | 登入失敗鎖定 | ✅ v1.7 已完成 | 5 次失敗鎖 15 分鐘（GAS `CacheService`、mock `Map`）；鎖定期間正確密碼也拒絕 |
 | 逾時自動登出 | ✅ v1.7 已完成 | 30 分鐘無操作 → `login.html?expired=1`；前端 `CES_AUTH.isIdleExpired()`、每次 API 成功續期 |
-| 個人資料欄位 | ✅ v1.7 已完成 | 只收集必要欄位；`privacy.html` + `3-docs/13_隐私政策.md` + 登入勾選框（後端回 `PRIVACY_NOT_ACCEPTED`） |
+| 個人資料欄位 | ✅ v1.7 已完成 | 只收集必要欄位；`privacy.html` + `3-docs/13_安全与隐私.md` + 登入勾選框（後端回 `PRIVACY_NOT_ACCEPTED`） |
 | 稽核紀錄 | ⏳ 未來 | 誰在何時改了哪一筆（SQL 版可加 `AuditLog`） |
 
 ---
@@ -203,7 +203,7 @@ END
 > 正式上線時只要學校提供一支驗證 API（或同步雜湊欄位），前端一行都不用改，
 > 因為所有資料存取都收斂在 `api.js` 這一層。」
 
-> 家長通知的完整接口設計（含 SQL schema、存儲過程、eClass 洽談清單）已獨立成 [19_家校通知接口设计.md](19_家校通知接口设计.md)，並在 v1.8 以 `notifyParents` 示範模式實作。
+> 家長通知的完整接口設計（含 SQL schema、存儲過程、eClass 洽談清單）已獨立成 [19_家校通知与未出席.md](19_家校通知与未出席.md)，並在 v1.8 以 `notifyParents` 示範模式實作。
 
 ---
 
