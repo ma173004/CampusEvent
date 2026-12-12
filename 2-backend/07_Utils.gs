@@ -47,7 +47,9 @@ var SHEET_HEADERS = {
     'FollowUp', 'FollowUpNote', 'NotifiedAt'],
   Holidays: ['Date', 'Name'],
   // v1.14：未出席通知的送達紀錄（每人每渠道一行）
-  NotificationLog: ['LogID', 'EventID', 'UserID', 'Target', 'Channel', 'SentAt', 'Status', 'Note']
+  NotificationLog: ['LogID', 'EventID', 'UserID', 'Target', 'Channel', 'SentAt', 'Status', 'Note'],
+  // v1.11：家長聯絡表（欄位由 08_Notify.gs 的 readParents_ 讀取）
+  Parents: ['StudentID', 'ParentName', 'ParentEmail', 'ParentPhone']
 };
 
 /**
@@ -733,6 +735,7 @@ function setupDatabase() {
     if (!sheet) sheet = ss.insertSheet(names[i]);
     clearSheet_(names[i]);
     var headers = SHEET_HEADERS[names[i]];
+    if (!headers) throw new Error('SHEET_HEADERS 缺少工作表定義：' + names[i]);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
   }
