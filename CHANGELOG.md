@@ -1,4 +1,10 @@
-## v1.15（最新）
+## v1.15.1（最新）
+
+- **修正線上 bug**：後台「未出席管理」→「匯出 CSV」出現 `downloadCsv is not defined`。原因是 `downloadCsv()` 定義在 `initAdmin()` 內，未出席區塊呼叫不到；已提升到 IIFE 最外層並刪除重複定義（只改前端 `admin.js`，後端與 mock 不用動）。
+- 依照「所有內部功能都要能用」的要求，補 **7 項按鈕回歸**：報名名單匯出 CSV、未出席名單載入、未出席匯出 CSV、未出席通知、跟進狀態更新、接口說明分頁、整段操作無 JS 例外。
+- 回歸測試 190 → **197 / 197**（Chrome 與 Edge 皆通過）；截圖 49 → **51 張**。
+
+## v1.15
 
 - 統計頁新增「各級別參與與出席」：`byGrade`（S1–S6）、年級篩選 chips、參與率／出席率柱狀圖與 7 欄表格。
 - 首次為四個邊界補測試：重複報名（`ALREADY_REGISTERED`）、活動額滿（自動候補）、錯誤日期（4 種 `VALIDATION_ERROR`）、特殊字元（後端保留原文、前端跳脫）。
@@ -125,7 +131,7 @@
 
 **檔案**
 
-- 新增 `2-backend/09_Account.gs` 的 v1.10 段（`setUserStatus_`／`deleteUser_`／`importStudents_`、`countActiveAdmins_`）
+- 新增 `2-backend/10_Account.gs` 的 v1.10 段（`setUserStatus_`／`deleteUser_`／`importStudents_`、`countActiveAdmins_`）
 - `2-backend/07_Utils.gs`：`VERSION '1.10'`、Users 表頭第 12 欄 `Status`、`readUsers_`／`userRow_`／`userPublic_`／`seedUserRow_` 加狀態
 - `2-backend/02_Auth.gs`：登入檢查 `ACCOUNT_DISABLED`／已刪除訊息
 - `2-backend/01_Code.gs`：新增 3 個 action 分派
@@ -141,7 +147,7 @@
 
 **部署**
 
-1. 把 `2-backend` 的 9 個 `.gs` 重新貼上（至少要 `01_Code`／`02_Auth`／`07_Utils`／`09_Account`）。
+1. 把 `2-backend` 的 9 個 `.gs` 重新貼上（至少要 `01_Code`／`02_Auth`／`07_Utils`／`10_Account`）。
 2. GAS 編輯器 →「部署」→「管理部署」→ 編輯 → 版本選「新版本」→ 部署。
 3. 開 `?action=health` 確認回 `"1.10"`。
 4. **不必**重跑 `setupDatabase()`：`Users` 表頭會自動補上 `Status` 欄，舊資料視為 Active。
@@ -160,7 +166,7 @@
 
 **檔案**
 
-- 新增 `2-backend/09_Account.gs`（createUser／requestPasswordReset／confirmPasswordReset、學校 SQL 假調用）
+- 新增 `2-backend/10_Account.gs`（createUser／requestPasswordReset／confirmPasswordReset、學校 SQL 假調用）
 - 修改 `01_Code.gs`（3 個 action）、`07_Utils.gs`（VERSION 1.9）、`4-local-demo/server.js`（同步＋`__reset` 清驗證碼）
 - 前端 `admin.html`（兩個 modal、使用者表第 8 欄）、`assets/js/admin.js`、`assets/js/api.js`、`privacy.html`
 

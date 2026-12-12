@@ -1,5 +1,5 @@
 {
-  "summary": "190/190",
+  "summary": "197/197",
   "results": [
     {
       "name": "login: 表單與版面渲染",
@@ -989,6 +989,45 @@
       "name": "v1.15 UI：按「全部年級」還原 6 列",
       "pass": true,
       "detail": true
+    },
+    {
+      "name": "v1.15.1: 報名名單「匯出 CSV」可執行且無 JS 錯誤",
+      "pass": true,
+      "detail": "已匯出 5 筆資料"
+    },
+    {
+      "name": "v1.15.1: 未出席管理載入未出席名單",
+      "pass": true,
+      "detail": {
+        "rows": 3
+      }
+    },
+    {
+      "name": "v1.15.1: 未出席「匯出 CSV」不再 ReferenceError",
+      "pass": true,
+      "detail": "已匯出 3 位未出席學生"
+    },
+    {
+      "name": "v1.15.1: 未出席「通知未出席者」可執行且無 JS 錯誤",
+      "pass": true,
+      "detail": {
+        "before": "3未出席人數已確認但未點名出席3待跟進尚未發送通知0已通知已寄 Email／SM",
+        "toast": ""
+      }
+    },
+    {
+      "name": "v1.15.1: 未出席跟進狀態可更新",
+      "pass": true,
+      "detail": "S2204 → 請假"
+    },
+    {
+      "name": "v1.15.1: 接口說明分頁渲染完整",
+      "pass": true,
+      "detail": "25 列"
+    },
+    {
+      "name": "v1.15.1: 後台操作全程無 JS 例外",
+      "pass": true
     },
     {
       "name": "權限: 未登入訪問 admin 跳轉登入頁",

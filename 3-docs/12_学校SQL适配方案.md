@@ -210,7 +210,7 @@ END
 ## 九、v1.9：帳號管理用到學校 SQL 的地方
 
 ```sql
--- 新增用戶：以學生編號查姓名／班別／年級／Email（對應 09_Account.gs lookupSchoolStudent_）
+-- 新增用戶：以學生編號查姓名／班別／年級／Email（對應 10_Account.gs lookupSchoolStudent_）
 EXEC sp_get_student_profile @StudentNo = '2206';
 
 -- 建立系統帳號（初始密碼不在 SQL 明文中，由程式產生加鹽雜湊）

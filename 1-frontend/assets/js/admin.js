@@ -23,6 +23,18 @@
 
   function esc(v) { return CES_UI.escapeHtml(v); }
 
+  /* v1.15.1：CSV 下載（原本定義在 initAdmin 內，未出席管理頁呼叫時會 ReferenceError） */
+  function downloadCsv(filename, csv) {
+    var blob = new Blob(['\uFEFF' + (csv || '')], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'export.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
+  }
+
   /* ---------- 1b. API 接口說明（v1.12，只給管理員分頁） ---------- */
   var API_SPECS = [
   [
@@ -1157,18 +1169,6 @@
       var b = $('btnNotifyParents');
       if (a) a.disabled = !on;
       if (b) b.disabled = !on;
-    }
-
-    function downloadCsv(filename, csv) {
-      /* 加 BOM 讓 Excel 正確辨識 UTF-8 中文 */
-      var blob = new Blob(['\uFEFF' + (csv || '')], { type: 'text/csv;charset=utf-8' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = filename || 'export.csv';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
     }
 
     function showNotifyPreview(eventID) {

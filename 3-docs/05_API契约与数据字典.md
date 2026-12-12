@@ -808,7 +808,7 @@ v1.8 起改為 `requireOperator_(['Teacher','Admin'])`（`05_Stats.gs:30`）。�
 
 ### 14.4 學校 SQL 假調用（示範）
 
-`2-backend/09_Account.gs` 的 `lookupSchoolStudent_()` 目前用 `SCHOOL_STUDENTS_DEMO_`（2206 黃家豪 5A、2207 李美玲 5B、2208 陳志強 4A）模擬，等價 SQL：
+`2-backend/10_Account.gs` 的 `lookupSchoolStudent_()` 目前用 `SCHOOL_STUDENTS_DEMO_`（2206 黃家豪 5A、2207 李美玲 5B、2208 陳志強 4A）模擬，等價 SQL：
 
 ```sql
 EXEC sp_get_student_profile @StudentNo = '2206';
@@ -894,7 +894,7 @@ EXEC sp_get_student_profile @StudentNo = '2206';
 
 ### 15.7 部署
 
-1. 重新貼上 `2-backend` 9 個 `.gs`（至少 `01_Code`／`02_Auth`／`07_Utils`／`09_Account`）。
+1. 重新貼上 `2-backend` 9 個 `.gs`（至少 `01_Code`／`02_Auth`／`07_Utils`／`10_Account`）。
 2. 「管理部署」→ 新版本 → 部署。
 3. `?action=health` 應回 `"1.10"`。
 4. **不必**重跑 `setupDatabase()`：`Users` 表頭會自動補 `Status` 欄。
